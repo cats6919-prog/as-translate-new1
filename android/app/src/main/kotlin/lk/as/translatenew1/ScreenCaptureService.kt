@@ -22,6 +22,7 @@ import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.atomic.AtomicBoolean
@@ -53,7 +54,7 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var workerThread: HandlerThread? = null
     private var workerHandler: Handler? = null
-    private var recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    private var recognizer: TextRecognizer? = null
     private val isRecognizing = AtomicBoolean(false)
     private var lastOcrAt = 0L
     private var regionLeft = 0.0
@@ -109,6 +110,7 @@ class ScreenCaptureService : Service() {
             projection = activeProjection
             activeProjection.registerCallback(projectionCallback, Handler(mainLooper))
 
+            recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             val metrics = getDisplayMetrics()
             val frameWidth = metrics.widthPixels.coerceAtLeast(1)
             val frameHeight = metrics.heightPixels.coerceAtLeast(1)
@@ -165,7 +167,13 @@ class ScreenCaptureService : Service() {
         val crop = Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
         bitmap.recycle()
 
-        recognizer.process(InputImage.fromBitmap(crop, 0))
+        val activeRecognizer = recognizer
+        if (activeRecognizer == null) {
+            crop.recycle()
+            isRecognizing.set(false)
+            return
+        }
+        activeRecognizer.process(InputImage.fromBitmap(crop, 0))
             .addOnSuccessListener { result ->
                 val lines = result.textBlocks.flatMap { block -> block.lines }.map { it.text.trim() }
                     .filter { it.isNotEmpty() }
@@ -177,6 +185,7 @@ class ScreenCaptureService : Service() {
             .addOnCompleteListener {
                 crop.recycle()
                 isRecognizing.set(false)
+                if (isStopping) closeRecognizerSafely()
             }
     }
 
@@ -242,9 +251,15 @@ class ScreenCaptureService : Service() {
         workerThread?.quitSafely()
         workerThread = null
         workerHandler = null
-        recognizer.close()
+        closeRecognizerSafely()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    private fun closeRecognizerSafely() {
+        if (isRecognizing.get()) return
+        try { recognizer?.close() } catch (_: Exception) { }
+        recognizer = null
     }
 
     private fun createNotificationChannel() {
@@ -278,7 +293,7 @@ class ScreenCaptureService : Service() {
                 projection?.stop()
             } catch (_: Exception) { }
             workerThread?.quitSafely()
-            recognizer.close()
+            closeRecognizerSafely()
             virtualDisplay = null
             imageReader = null
             projection = null
