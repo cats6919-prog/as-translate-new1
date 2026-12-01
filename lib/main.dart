@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'platform/screen_capture_permission.dart';
 import 'services/captions/video_region.dart';
 import 'services/captions/caption_deduplicator.dart';
-import 'services/translation/google_cloud_translation_service.dart';
+import 'services/translation/mymemory_translation_service.dart';
 import 'features/settings/translation_settings_screen.dart';
 
 void main() {
@@ -185,7 +185,7 @@ class CaptureSetupScreen extends StatefulWidget {
 class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBindingObserver {
   final ScreenCapturePermission _capture = ScreenCapturePermission();
   StreamSubscription<String>? _captionSubscription;
-  final GoogleCloudTranslationService _translator = GoogleCloudTranslationService();
+  final MyMemoryTranslationService _translator = GoogleCloudTranslationService();
   final CaptionDeduplicator _deduplicator = CaptionDeduplicator();
   bool _translationBusy = false;
   bool _overlayPermissionGranted = false;
