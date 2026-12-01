@@ -1,6 +1,9 @@
 package lk.as.translatenew1
 
 import android.app.Service
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -21,6 +24,8 @@ class SubtitleOverlayService : Service() {
         const val ACTION_UPDATE = "lk.as.translatenew1.overlay.UPDATE"
         const val ACTION_HIDE = "lk.as.translatenew1.overlay.HIDE"
         const val EXTRA_TEXT = "subtitle_text"
+        private const val CHANNEL_ID = "as_translate_subtitle_overlay"
+        private const val NOTIFICATION_ID = 4202
     }
 
     private var windowManager: WindowManager? = null
@@ -30,13 +35,51 @@ class SubtitleOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_HIDE) {
+            hideSubtitle()
+            stopForegroundCompat()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startOverlayForegroundNotification()
         when (intent?.action) {
             ACTION_SHOW -> showSubtitle(intent.getStringExtra(EXTRA_TEXT).orEmpty())
             ACTION_UPDATE -> updateSubtitle(intent.getStringExtra(EXTRA_TEXT).orEmpty())
-            ACTION_HIDE -> hideSubtitle()
         }
-        if (intent?.action == ACTION_HIDE) stopSelf()
         return START_NOT_STICKY
+    }
+
+    private fun startOverlayForegroundNotification() {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "Floating subtitle overlay",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply { description = "Shows when Sinhala subtitles float above other apps." }
+            )
+        }
+        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }.setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("AS TRANSLATE NEW1")
+            .setContentText("Floating Sinhala subtitles are active")
+            .setOngoing(true)
+            .build()
+        startForeground(NOTIFICATION_ID, notification)
+    }
+
+    private fun stopForegroundCompat() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
     }
 
     private fun showSubtitle(text: String) {
@@ -93,6 +136,7 @@ class SubtitleOverlayService : Service() {
         } catch (_: Exception) {
             subtitleView = null
             layoutParams = null
+            stopForegroundCompat()
             stopSelf()
         }
     }
@@ -123,6 +167,7 @@ class SubtitleOverlayService : Service() {
     override fun onDestroy() {
         hideSubtitle()
         windowManager = null
+        stopForegroundCompat()
         super.onDestroy()
     }
 }
