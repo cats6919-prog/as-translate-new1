@@ -21,8 +21,16 @@ android {
         applicationId "lk.as.translatenew1"
         minSdk 23
         targetSdk flutter.targetSdkVersion
-        versionCode flutter.versionCode
+        versionCode flutter.versionCode + 1
         versionName flutter.versionName
+    }
+
+    // Keep the existing installed app untouched; install this test build alongside it.
+    buildTypes {
+        debug {
+            applicationIdSuffix ".update"
+            versionNameSuffix "-update"
+        }
     }
 }
 
