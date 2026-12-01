@@ -149,7 +149,7 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 22),
             const Text(
-              'Some apps may block screen capture. Caption Mode reads text from the selected video area and can send it to Google Cloud Translation when configured. Floating subtitle overlay is still under development.',
+              'Some apps may block screen capture. Caption Mode can translate recognized video subtitles and optionally show them in a floating panel after Android overlay permission is granted.',
               style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
             ),
           ],
