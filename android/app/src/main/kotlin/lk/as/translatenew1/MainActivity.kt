@@ -30,6 +30,8 @@ class MainActivity : FlutterActivity() {
                 "requestScreenCapturePermission" -> requestScreenCapturePermission(result)
                 "startScreenCapture" -> startScreenCapture(call.arguments as? Map<*, *>, result)
                 "stopScreenCapture" -> stopScreenCapture(result)
+                "pauseScreenCapture" -> controlScreenCapture(ScreenCaptureService.ACTION_PAUSE, result)
+                "resumeScreenCapture" -> controlScreenCapture(ScreenCaptureService.ACTION_RESUME, result)
                 "getAndroidVersion" -> result.success(Build.VERSION.SDK_INT)
                 else -> result.notImplemented()
             }
@@ -92,6 +94,19 @@ class MainActivity : FlutterActivity() {
             result.success(true)
         } catch (exception: Exception) {
             result.error("CAPTURE_START_FAILED", exception.message, null)
+        }
+    }
+
+
+    private fun controlScreenCapture(action: String, result: MethodChannel.Result) {
+        try {
+            val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+                this.action = action
+            }
+            startService(serviceIntent)
+            result.success(true)
+        } catch (exception: Exception) {
+            result.error("CAPTURE_CONTROL_FAILED", exception.message, null)
         }
     }
 
