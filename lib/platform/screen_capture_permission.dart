@@ -60,6 +60,21 @@ class ScreenCapturePermission {
     await _channel.invokeMethod<bool>('resumeScreenCapture');
   }
 
+  Future<bool> hasOverlayPermission() async =>
+      await _channel.invokeMethod<bool>('hasOverlayPermission') ?? false;
+
+  Future<void> openOverlaySettings() async {
+    await _channel.invokeMethod<bool>('openOverlaySettings');
+  }
+
+  Future<void> showSubtitleOverlay(String text) async {
+    await _channel.invokeMethod<bool>('showSubtitleOverlay', text);
+  }
+
+  Future<void> hideSubtitleOverlay() async {
+    await _channel.invokeMethod<bool>('hideSubtitleOverlay');
+  }
+
   /// Stops the active capture session.
   Future<void> stop() async {
     await _channel.invokeMethod<bool>('stopScreenCapture');
