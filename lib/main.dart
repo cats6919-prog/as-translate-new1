@@ -185,7 +185,7 @@ class CaptureSetupScreen extends StatefulWidget {
 class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBindingObserver {
   final ScreenCapturePermission _capture = ScreenCapturePermission();
   StreamSubscription<String>? _captionSubscription;
-  final MyMemoryTranslationService _translator = GoogleCloudTranslationService();
+  final MyMemoryTranslationService _translator = MyMemoryTranslationService();
   final CaptionDeduplicator _deduplicator = CaptionDeduplicator();
   bool _translationBusy = false;
   bool _overlayPermissionGranted = false;
@@ -196,7 +196,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
   bool _permissionGranted = false, _captureStarted = false, _busy = false, _paused = false;
   String _status = 'Select the subtitle area, then allow screen capture.';
   String _latestCaption = 'Recognized captions will appear here.';
-  double _left = 0, _top = 0.68, _width = 1, _height = 0.25;
+  double _left = 0.15, _top = 0.22, _width = 0.70, _height = 0.12;
 
   @override
   void initState() {
@@ -537,7 +537,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
           icon: const Icon(Icons.stop_rounded), label: const Text('Stop capture')),
         const SizedBox(height: 18),
         const Text(
-          'Privacy: Android asks for permission and shows an ongoing notification. OCR runs on-device on the selected crop; screenshots are not saved. Translation sends recognized subtitle text to Google Cloud when configured. Some apps may block capture. Floating subtitle display is not connected yet.',
+          'Privacy: Android asks for permission and shows an ongoing notification. OCR runs on-device on the selected crop; screenshots are not saved. Translation sends recognized subtitle text to the free MyMemory service over the internet. Some apps may block capture. Floating subtitle display is not connected yet.',
           style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5)),
       ]),
     );
