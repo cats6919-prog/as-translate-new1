@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import 'platform/screen_capture_permission.dart';
 import 'services/captions/video_region.dart';
+import 'services/captions/caption_deduplicator.dart';
+import 'services/translation/google_cloud_translation_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -58,6 +60,13 @@ class HomeScreen extends StatelessWidget {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Translation settings',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const TranslationSettingsScreen()),
+            ),
+            icon: const Icon(Icons.settings_outlined),
+          ),
           IconButton(
             tooltip: 'About',
             onPressed: () => showAboutDialog(
@@ -174,6 +183,10 @@ class CaptureSetupScreen extends StatefulWidget {
 class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
   final ScreenCapturePermission _capture = ScreenCapturePermission();
   StreamSubscription<String>? _captionSubscription;
+  final GoogleCloudTranslationService _translator = GoogleCloudTranslationService();
+  final CaptionDeduplicator _deduplicator = CaptionDeduplicator();
+  bool _translationBusy = false;
+  String _latestTranslation = 'Sinhala translation will appear here.';
   bool _permissionGranted = false, _captureStarted = false, _busy = false, _paused = false;
   String _status = 'Select the subtitle area, then allow screen capture.';
   String _latestCaption = 'Recognized captions will appear here.';
@@ -202,6 +215,19 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
     }
   }
 
+  Future<void> _handleCaption(String caption) async {
+    if (!mounted || _translationBusy || !_deduplicator.shouldEmit(caption, DateTime.now())) return;
+    setState(() { _latestCaption = caption; _translationBusy = true; });
+    try {
+      final translated = await _translator.translateToSinhala(text: caption);
+      if (mounted) setState(() => _latestTranslation = translated);
+    } catch (e) {
+      if (mounted) setState(() => _status = 'Translation error: $e');
+    } finally {
+      _translationBusy = false;
+    }
+  }
+
   Future<void> _startCapture() async {
     if (!_region.isValid) {
       setState(() => _status = 'Please select a valid video area.');
@@ -214,8 +240,9 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
     });
     try {
       await _captionSubscription?.cancel();
+      _deduplicator.reset();
       _captionSubscription = _capture.captions.listen((caption) {
-        if (mounted) setState(() => _latestCaption = caption);
+        _handleCaption(caption);
       }, onError: (Object error) {
         if (mounted) setState(() => _status = 'Caption stream error: $error');
       });
@@ -363,6 +390,15 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
             const SizedBox(height: 8),
             SelectableText(_latestCaption,
               style: const TextStyle(fontSize: 16, height: 1.4)),
+            const Divider(height: 24),
+            const Text('SINHALA TRANSLATION', style: TextStyle(
+              color: Color(0xFF19C37D), fontWeight: FontWeight.bold, letterSpacing: 1)),
+            const SizedBox(height: 8),
+            SelectableText(_latestTranslation,
+              style: const TextStyle(fontSize: 18, height: 1.5)),
+            if (_translationBusy)
+              const Padding(padding: EdgeInsets.only(top: 10),
+                child: LinearProgressIndicator(minHeight: 2)),
           ]),
         ),
         const SizedBox(height: 18),
