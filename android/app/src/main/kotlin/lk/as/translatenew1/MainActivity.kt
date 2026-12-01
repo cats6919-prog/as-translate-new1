@@ -17,9 +17,6 @@ class MainActivity : FlutterActivity() {
 
     private var pendingProjectionResult: MethodChannel.Result? = null
     private var captureChannel: MethodChannel? = null
-
-    // Kept only in memory for the next native capture-service milestone.
-    // Android Intent objects must not be sent through Flutter's StandardMessageCodec.
     private var projectionConsentData: Intent? = null
     private var projectionResultCode: Int? = null
 
@@ -34,6 +31,8 @@ class MainActivity : FlutterActivity() {
         captureChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "requestScreenCapturePermission" -> requestScreenCapturePermission(result)
+                "startScreenCapture" -> startScreenCapture(result)
+                "stopScreenCapture" -> stopScreenCapture(result)
                 "getAndroidVersion" -> result.success(Build.VERSION.SDK_INT)
                 else -> result.notImplemented()
             }
@@ -42,24 +41,17 @@ class MainActivity : FlutterActivity() {
 
     private fun requestScreenCapturePermission(result: MethodChannel.Result) {
         if (pendingProjectionResult != null) {
-            result.error(
-                "REQUEST_IN_PROGRESS",
-                "A screen-capture permission request is already active.",
-                null
-            )
+            result.error("REQUEST_IN_PROGRESS", "A screen-capture permission request is already active.", null)
             return
         }
 
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE)
             as MediaProjectionManager
-
         pendingProjectionResult = result
+
         try {
             @Suppress("DEPRECATION")
-            startActivityForResult(
-                manager.createScreenCaptureIntent(),
-                REQUEST_MEDIA_PROJECTION
-            )
+            startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_MEDIA_PROJECTION)
         } catch (exception: Exception) {
             pendingProjectionResult = null
             result.error(
@@ -70,10 +62,62 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun startScreenCapture(result: MethodChannel.Result) {
+        val consentData = projectionConsentData
+        val resultCode = projectionResultCode
+        if (consentData == null || resultCode != Activity.RESULT_OK) {
+            result.error("CONSENT_REQUIRED", "Request screen-capture permission before starting.", null)
+            return
+        }
+
+        try {
+            val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+                action = ScreenCaptureService.ACTION_START
+                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, consentData)
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+
+            // A MediaProjection consent token is single-use. A new session must
+            // request fresh user consent rather than reusing this Intent.
+            projectionConsentData = null
+            projectionResultCode = null
+            result.success(true)
+        } catch (exception: Exception) {
+            result.error(
+                "CAPTURE_START_FAILED",
+                exception.message ?: "Unable to start screen capture.",
+                null
+            )
+        }
+    }
+
+    private fun stopScreenCapture(result: MethodChannel.Result) {
+        try {
+            val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+                action = ScreenCaptureService.ACTION_STOP
+            }
+            startService(serviceIntent)
+            projectionConsentData = null
+            projectionResultCode = null
+            result.success(true)
+        } catch (exception: Exception) {
+            result.error(
+                "CAPTURE_STOP_FAILED",
+                exception.message ?: "Unable to stop screen capture.",
+                null
+            )
+        }
+    }
+
     @Deprecated("Deprecated in Android, retained for Flutter activity result compatibility.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-
         if (requestCode != REQUEST_MEDIA_PROJECTION) return
 
         val callback = pendingProjectionResult
