@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'dart:async';
+
+import 'services/captions/video_region.dart';
 
 import 'platform/screen_capture_permission.dart';
 import 'services/captions/video_region.dart';
@@ -167,7 +170,6 @@ class HomeScreen extends StatelessWidget {
 
 class CaptureSetupScreen extends StatefulWidget {
   const CaptureSetupScreen({super.key});
-
   @override
   State<CaptureSetupScreen> createState() => _CaptureSetupScreenState();
 }
@@ -175,105 +177,73 @@ class CaptureSetupScreen extends StatefulWidget {
 class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
   final ScreenCapturePermission _capture = ScreenCapturePermission();
   StreamSubscription<String>? _captionSubscription;
+  bool _permissionGranted = false, _captureStarted = false, _busy = false;
+  String _status = 'Select the subtitle area, then allow screen capture.';
+  String _latestCaption = 'Recognized captions will appear here.';
+  double _left = 0, _top = 0.68, _width = 1, _height = 0.25;
 
-  // Initial guide area is near the bottom where subtitles commonly appear.
-  double _left = 0.08;
-  double _top = 0.68;
-  double _width = 0.84;
-  double _height = 0.22;
-
-  bool _permissionGranted = false;
-  bool _captureStarted = false;
-  bool _busy = false;
-  String _status = 'Select the subtitle area before starting capture.';
-  String _latestCaption = '';
-  final List<String> _recentCaptions = [];
-
-  VideoRegion get _selectedRegion => VideoRegion(
-        left: _left,
-        top: _top,
-        width: _width,
-        height: _height,
-      );
+  VideoRegion get _region => VideoRegion(
+    left: _left, top: _top, width: _width, height: _height);
 
   Future<void> _requestPermission() async {
-    setState(() {
-      _busy = true;
-      _status = 'Waiting for Android screen-capture permission…';
-    });
+    setState(() { _busy = true; _status = 'Waiting for Android permission…'; });
     try {
       final permission = await _capture.request();
       if (!mounted) return;
       setState(() {
         _permissionGranted = permission.granted;
         _status = permission.granted
-            ? 'Permission granted. Start capture when the video is ready.'
+            ? 'Permission granted. Start capture when ready.'
             : 'Permission was not granted.';
       });
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      setState(() => _status = 'Permission error: ${error.message ?? error.code}');
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _status = 'Unable to request permission: $error');
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _status = 'Permission error: \${e.message ?? e.code}');
+    } catch (e) {
+      if (mounted) setState(() => _status = 'Unable to request permission: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _startCapture() async {
-    if (!_selectedRegion.isValid) {
-      setState(() => _status = 'Please select a valid video subtitle area.');
+    if (!_region.isValid) {
+      setState(() => _status = 'Please select a valid video area.');
       return;
     }
     setState(() {
       _busy = true;
-      _status = 'Starting capture and on-device text recognition…';
-      _recentCaptions.clear();
-      _latestCaption = '';
+      _status = 'Starting capture and subtitle recognition…';
+      _latestCaption = 'Waiting for text in the selected area…';
     });
     try {
-      await _capture.start(region: _selectedRegion);
+      await _captionSubscription?.cancel();
+      _captionSubscription = _capture.captions.listen((caption) {
+        if (mounted) setState(() => _latestCaption = caption);
+      }, onError: (Object error) {
+        if (mounted) setState(() => _status = 'Caption stream error: $error');
+      });
+      await _capture.start(region: _region);
       if (!mounted) return;
-      _captionSubscription = _capture.captions.listen(
-        _onCaption,
-        onError: (Object error) {
-          if (mounted) setState(() => _status = 'Caption stream error: $error');
-        },
-      );
       setState(() {
         _captureStarted = true;
         _permissionGranted = false;
-        _status = 'Capture is active. Reading only the selected rectangle.';
+        _status = 'Capture is active. OCR reads only the selected rectangle.';
       });
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      setState(() => _status = 'Could not start: ${error.message ?? error.code}');
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _status = 'Could not start capture: $error');
+    } on PlatformException catch (e) {
+      await _captionSubscription?.cancel();
+      _captionSubscription = null;
+      if (mounted) setState(() => _status = 'Could not start: \${e.message ?? e.code}');
+    } catch (e) {
+      await _captionSubscription?.cancel();
+      _captionSubscription = null;
+      if (mounted) setState(() => _status = 'Could not start capture: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _onCaption(String caption) {
-    if (!mounted || !_captureStarted) return;
-    setState(() {
-      _latestCaption = caption;
-      if (_recentCaptions.isEmpty || _recentCaptions.first != caption) {
-        _recentCaptions.insert(0, caption);
-        if (_recentCaptions.length > 8) _recentCaptions.removeLast();
-      }
-      _status = 'Subtitle text detected.';
-    });
-  }
-
   Future<void> _stopCapture() async {
-    setState(() {
-      _busy = true;
-      _status = 'Stopping capture…';
-    });
+    setState(() { _busy = true; _status = 'Stopping capture…'; });
     try {
       await _capture.stop();
       await _captionSubscription?.cancel();
@@ -284,253 +254,114 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
         _permissionGranted = false;
         _status = 'Capture stopped.';
       });
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      setState(() => _status = 'Could not stop: ${error.message ?? error.code}');
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _status = 'Could not stop capture: $error');
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _status = 'Could not stop: \${e.message ?? e.code}');
+    } catch (e) {
+      if (mounted) setState(() => _status = 'Could not stop capture: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Widget _regionSlider({
-    required String label,
-    required double value,
-    required String valueText,
+    required String label, required double value, required double max,
     required ValueChanged<double> onChanged,
-    double min = 0,
-    double max = 1,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text(valueText, style: const TextStyle(color: Color(0xFFFFC857))),
-          ],
-        ),
-        Slider(
-          value: value.clamp(min, max).toDouble(),
-          min: min,
-          max: max,
-          onChanged: _captureStarted || _busy ? null : onChanged,
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final regionValid = _selectedRegion.isValid;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Caption Mode setup')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Icon(Icons.subtitles_rounded, size: 46, color: Color(0xFF19C37D)),
-          const SizedBox(height: 12),
-          const Text('Select video subtitle area',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          const Text(
-            'Play the video in the other app, then adjust these controls to match the subtitle area on your screen. Only this rectangle is sent to OCR.',
-            style: TextStyle(color: Colors.white70, height: 1.5),
-          ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF14201D),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF285442)),
-            ),
-            child: Column(
-              children: [
-                AspectRatio(
-                  aspectRatio: 9 / 16,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return Stack(
-                        children: [
-                          Positioned.fill(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF26332F),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Center(
-                                child: Icon(Icons.ondemand_video,
-                                    size: 54, color: Colors.white24),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: _left * constraints.maxWidth,
-                            top: _top * constraints.maxHeight,
-                            width: _width * constraints.maxWidth,
-                            height: _height * constraints.maxHeight,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: const Color(0x3319C37D),
-                                border: Border.all(
-                                    color: const Color(0xFF19C37D), width: 2),
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: const Center(
-                                child: Text(
-                                  'SUBTITLE AREA',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    shadows: [Shadow(blurRadius: 4)],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Guide preview only — it is not a live screenshot. Match the rectangle to the video on your phone.',
-                  style: TextStyle(color: Colors.white54, fontSize: 11),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          _regionSlider(
-            label: 'Left position',
-            value: _left,
-            valueText: '${(_left * 100).round()}%',
-            onChanged: (v) => setState(() => _left = v.clamp(0, 1 - _width).toDouble()),
-          ),
-          _regionSlider(
-            label: 'Top position',
-            value: _top,
-            valueText: '${(_top * 100).round()}%',
-            onChanged: (v) => setState(() => _top = v.clamp(0, 1 - _height).toDouble()),
-          ),
-          _regionSlider(
-            label: 'Area width',
-            value: _width,
-            valueText: '${(_width * 100).round()}%',
-            min: 0.10,
-            max: 1 - _left,
-            onChanged: (v) => setState(() => _width = v.clamp(0.10, 1 - _left).toDouble()),
-          ),
-          _regionSlider(
-            label: 'Area height',
-            value: _height,
-            valueText: '${(_height * 100).round()}%',
-            min: 0.05,
-            max: 1 - _top,
-            onChanged: (v) => setState(() => _height = v.clamp(0.05, 1 - _top).toDouble()),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF14201D),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.info_outline, color: Color(0xFFFFC857)),
-                const SizedBox(width: 10),
-                Expanded(child: Text(_status, style: const TextStyle(height: 1.45))),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: _busy || _captureStarted || !regionValid ? null : _requestPermission,
-            icon: const Icon(Icons.verified_user_outlined),
-            label: const Text('1. Allow screen capture'),
-          ),
-          const SizedBox(height: 10),
-          FilledButton.icon(
-            onPressed: _busy || !_permissionGranted || _captureStarted || !regionValid
-                ? null
-                : _startCapture,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('2. Start subtitle reading'),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _busy || !_captureStarted ? null : _stopCapture,
-            icon: const Icon(Icons.stop_rounded),
-            label: const Text('Stop capture'),
-          ),
-          const SizedBox(height: 20),
-          const Text('LATEST RECOGNIZED TEXT',
-              style: TextStyle(
-                color: Color(0xFF9BAAA4),
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.1,
-              )),
-          const SizedBox(height: 8),
-          Container(
-            constraints: const BoxConstraints(minHeight: 72),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF14201D),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Text(
-              _latestCaption.isEmpty ? 'Waiting for subtitle text…' : _latestCaption,
-              style: const TextStyle(fontSize: 16, height: 1.5),
-            ),
-          ),
-          if (_recentCaptions.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            const Text('RECENT DETECTIONS',
-                style: TextStyle(
-                  color: Color(0xFF9BAAA4),
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.1,
-                )),
-            const SizedBox(height: 8),
-            for (final caption in _recentCaptions)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 7),
-                padding: const EdgeInsets.all(11),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF111A17),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(caption, style: const TextStyle(color: Colors.white70)),
-              ),
-          ],
-          const SizedBox(height: 16),
-          const Text(
-            'This version recognizes text only inside the selected rectangle. It does not yet translate that text into Sinhala or display a floating subtitle overlay. Some apps may block screen capture.',
-            style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
-          ),
-        ],
-      ),
-    );
-  }
+  }) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Row(children: [
+      Expanded(child: Text(label)),
+      Text('\${(value * 100).round()}%',
+          style: const TextStyle(color: Color(0xFFFFC857))),
+    ]),
+    Slider(value: value.clamp(0, max), min: 0, max: max,
+      onChanged: _captureStarted || _busy ? null : onChanged),
+  ]);
 
   @override
   void dispose() {
     _captionSubscription?.cancel();
-    if (_captureStarted) _capture.stop();
     super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxWidth = 1.0 - _left;
+    final maxHeight = 1.0 - _top;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Caption Mode setup')),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        const Icon(Icons.subtitles_rounded, size: 48, color: Color(0xFF19C37D)),
+        const SizedBox(height: 16),
+        const Text('Select the video subtitle area',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        const Text(
+          'Adjust these percentage controls to cover only the subtitle area. Coordinates are relative to the full captured screen. This is a manual selector, not a live preview.',
+          style: TextStyle(color: Colors.white70, height: 1.5)),
+        const SizedBox(height: 18),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: const Color(0xFF14201D),
+            borderRadius: BorderRadius.circular(16)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('VIDEO REGION', style: TextStyle(
+              color: Color(0xFFFFC857), fontWeight: FontWeight.bold, letterSpacing: 1)),
+            const SizedBox(height: 8),
+            _regionSlider(label: 'Left edge', value: _left, max: 0.95,
+              onChanged: (v) => setState(() {
+                _left = v; _width = _width.clamp(0.05, 1 - v);
+              })),
+            _regionSlider(label: 'Top edge', value: _top, max: 0.95,
+              onChanged: (v) => setState(() {
+                _top = v; _height = _height.clamp(0.05, 1 - v);
+              })),
+            _regionSlider(label: 'Region width', value: _width, max: maxWidth,
+              onChanged: (v) => setState(() => _width = v)),
+            _regionSlider(label: 'Region height', value: _height, max: maxHeight,
+              onChanged: (v) => setState(() => _height = v)),
+            Text('Selected: left \${(100 * _left).round()}%, top \${(100 * _top).round()}%, width \${(100 * _width).round()}%, height \${(100 * _height).round()}%',
+              style: const TextStyle(color: Colors.white54, fontSize: 11)),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: const Color(0xFF14201D),
+            borderRadius: BorderRadius.circular(16)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(_captureStarted ? Icons.sensors : Icons.info_outline,
+                color: const Color(0xFFFFC857)),
+              const SizedBox(width: 10), Expanded(child: Text(_status)),
+            ]),
+            const Divider(height: 24),
+            const Text('OCR TEXT PREVIEW', style: TextStyle(
+              color: Color(0xFFFFC857), fontWeight: FontWeight.bold, letterSpacing: 1)),
+            const SizedBox(height: 8),
+            SelectableText(_latestCaption,
+              style: const TextStyle(fontSize: 16, height: 1.4)),
+          ]),
+        ),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: _busy || _captureStarted ? null : _requestPermission,
+          icon: const Icon(Icons.verified_user_outlined),
+          label: const Text('1. Allow screen capture')),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          onPressed: _busy || !_permissionGranted || _captureStarted
+            ? null : _startCapture,
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('2. Start OCR capture')),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: _busy || !_captureStarted ? null : _stopCapture,
+          icon: const Icon(Icons.stop_rounded), label: const Text('Stop capture')),
+        const SizedBox(height: 18),
+        const Text(
+          'Privacy: Android asks for permission and shows an ongoing notification. OCR is performed on-device using only the selected crop; screenshots are not saved. Some apps may block capture. Sinhala translation and floating subtitle display are not connected yet.',
+          style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5)),
+      ]),
+    );
   }
 }
 
