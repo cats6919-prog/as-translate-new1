@@ -174,7 +174,7 @@ class CaptureSetupScreen extends StatefulWidget {
 class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
   final ScreenCapturePermission _capture = ScreenCapturePermission();
   StreamSubscription<String>? _captionSubscription;
-  bool _permissionGranted = false, _captureStarted = false, _busy = false;
+  bool _permissionGranted = false, _captureStarted = false, _busy = false, _paused = false;
   String _status = 'Select the subtitle area, then allow screen capture.';
   String _latestCaption = 'Recognized captions will appear here.';
   double _left = 0, _top = 0.68, _width = 1, _height = 0.25;
@@ -239,6 +239,32 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
     }
   }
 
+  Future<void> _pauseCapture() async {
+    setState(() { _busy = true; _status = 'Pausing subtitle recognition…'; });
+    try {
+      await _capture.pause();
+      if (!mounted) return;
+      setState(() { _paused = true; _status = 'Paused. Screen capture remains active; OCR is stopped.'; });
+    } catch (e) {
+      if (mounted) setState(() => _status = 'Could not pause: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resumeCapture() async {
+    setState(() { _busy = true; _status = 'Resuming subtitle recognition…'; });
+    try {
+      await _capture.resume();
+      if (!mounted) return;
+      setState(() { _paused = false; _status = 'Capture is active. OCR reads only the selected rectangle.'; });
+    } catch (e) {
+      if (mounted) setState(() => _status = 'Could not resume: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _stopCapture() async {
     setState(() { _busy = true; _status = 'Stopping capture…'; });
     try {
@@ -249,6 +275,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
       setState(() {
         _captureStarted = false;
         _permissionGranted = false;
+        _paused = false;
         _status = 'Capture stopped.';
       });
     } on PlatformException catch (e) {
@@ -349,6 +376,12 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
             ? null : _startCapture,
           icon: const Icon(Icons.play_arrow_rounded),
           label: const Text('2. Start OCR capture')),
+        const SizedBox(height: 10),
+        if (_captureStarted)
+          OutlinedButton.icon(
+            onPressed: _busy ? null : (_paused ? _resumeCapture : _pauseCapture),
+            icon: Icon(_paused ? Icons.play_arrow_rounded : Icons.pause_rounded),
+            label: Text(_paused ? 'Resume OCR' : 'Pause OCR')),
         const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: _busy || !_captureStarted ? null : _stopCapture,
