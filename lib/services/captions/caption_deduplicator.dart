@@ -27,7 +27,7 @@ class CaptionDeduplicator {
   }
 
   static String normalize(String text) =>
-      text.replaceAll(RegExp(r'\\s+'), ' ').trim();
+      text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
   void reset() {
     _lastText = null;
