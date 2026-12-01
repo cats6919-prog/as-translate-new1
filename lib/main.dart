@@ -7,6 +7,7 @@ import 'platform/screen_capture_permission.dart';
 import 'services/captions/video_region.dart';
 import 'services/captions/caption_deduplicator.dart';
 import 'services/translation/google_cloud_translation_service.dart';
+import 'features/settings/translation_settings_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
