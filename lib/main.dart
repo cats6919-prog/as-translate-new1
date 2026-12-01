@@ -202,12 +202,12 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _refreshOverlayPermission();
+    unawaited(_refreshOverlayPermission());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshOverlayPermission();
+    if (state == AppLifecycleState.resumed) unawaited(_refreshOverlayPermission());
   }
 
   Future<void> _refreshOverlayPermission() async {
@@ -284,7 +284,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
     // unbounded backlog of old subtitle lines.
     if (_pendingCaptions.length >= 5) _pendingCaptions.removeFirst();
     _pendingCaptions.addLast(caption);
-    _drainTranslationQueue();
+    unawaited(_drainTranslationQueue());
   }
 
   Future<void> _drainTranslationQueue() async {
