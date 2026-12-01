@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -148,7 +149,7 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 22),
             const Text(
-              'Some apps may block screen capture. This development version reads text only; Sinhala translation and a floating subtitle overlay are not connected yet.',
+              'Some apps may block screen capture. Caption Mode reads text from the selected video area and can send it to Google Cloud Translation when configured. Floating subtitle overlay is still under development.',
               style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
             ),
           ],
@@ -455,7 +456,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
           icon: const Icon(Icons.stop_rounded), label: const Text('Stop capture')),
         const SizedBox(height: 18),
         const Text(
-          'Privacy: Android asks for permission and shows an ongoing notification. OCR is performed on-device using only the selected crop; screenshots are not saved. Some apps may block capture. Sinhala translation and floating subtitle display are not connected yet.',
+          'Privacy: Android asks for permission and shows an ongoing notification. OCR runs on-device on the selected crop; screenshots are not saved. Translation sends recognized subtitle text to Google Cloud when configured. Some apps may block capture. Floating subtitle display is not connected yet.',
           style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5)),
       ]),
     );
