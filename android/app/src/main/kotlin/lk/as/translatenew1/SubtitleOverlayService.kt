@@ -1,4 +1,4 @@
-package lk.as.translatenew1
+package lk.`as`.translatenew1
 
 import android.app.Service
 import android.app.Notification
