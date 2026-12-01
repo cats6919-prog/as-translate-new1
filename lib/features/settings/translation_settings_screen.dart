@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../services/translation/google_cloud_translation_service.dart';
+import '../../services/translation/google_cloud_translation_service.dart';
 
 class TranslationSettingsScreen extends StatefulWidget {
   const TranslationSettingsScreen({super.key});
