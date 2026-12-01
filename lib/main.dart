@@ -359,8 +359,8 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
   void dispose() {
     _isDisposed = true;
     _pendingCaptions.clear();
-    _captionSubscription?.cancel();
-    if (_captureStarted) _capture.stop();
+    if (_captionSubscription != null) unawaited(_captionSubscription!.cancel());
+    if (_captureStarted) unawaited(_capture.stop().catchError((_) {}));
     _translator.close();
     super.dispose();
   }
