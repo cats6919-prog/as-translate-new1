@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+import '../services/captions/video_region.dart';
+
 class ScreenCapturePermissionResult {
   const ScreenCapturePermissionResult({
     required this.granted,
@@ -13,6 +15,8 @@ class ScreenCapturePermissionResult {
 class ScreenCapturePermission {
   static const MethodChannel _channel =
       MethodChannel('lk.as.translatenew1/capture');
+  static const EventChannel _captionEvents =
+      EventChannel('lk.as.translatenew1/captions');
 
   /// Shows Android's official MediaProjection consent dialog.
   Future<ScreenCapturePermissionResult> request() async {
@@ -27,10 +31,23 @@ class ScreenCapturePermission {
     );
   }
 
-  /// Starts the visible Android foreground capture service after consent.
-  /// This milestone drains frames only; it does not run OCR or save images.
-  Future<void> start() async {
-    await _channel.invokeMethod<bool>('startScreenCapture');
+  /// Emits OCR text recognized only inside the selected video rectangle.
+  Stream<String> get captions => _captionEvents
+      .receiveBroadcastStream()
+      .map((event) => (event as Map)['text'] as String? ?? '')
+      .where((text) => text.trim().isNotEmpty);
+
+  /// Starts capture after explicit consent and a valid user-selected region.
+  Future<void> start({required VideoRegion region}) async {
+    if (!region.isValid) {
+      throw ArgumentError.value(region, 'region', 'Invalid video rectangle');
+    }
+    await _channel.invokeMethod<bool>('startScreenCapture', {
+      'left': region.left,
+      'top': region.top,
+      'width': region.width,
+      'height': region.height,
+    });
   }
 
   /// Stops the active capture session.
