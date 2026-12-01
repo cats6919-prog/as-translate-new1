@@ -33,3 +33,9 @@ Caption Mode can send recognized subtitle text to Google Cloud Translation Basic
 **Security note:** Encrypted local storage prevents casual disclosure, but an API key embedded in a mobile app can still be extracted. This direct-key integration is for controlled personal testing only. A public release should send requests through a secured backend using server-side credentials. Never commit or send the API key to GitHub or chat.
 
 See [Google Cloud Translation language support](https://docs.cloud.google.com/translate/docs/languages) and [Google Cloud Translation setup](https://cloud.google.com/translate/docs/setup).
+
+## Floating Sinhala subtitle overlay
+- Caption Mode can optionally show translated Sinhala text in a small bottom-centred floating panel above other apps.
+- The user must explicitly grant Android's **Display over other apps** permission from the overlay section in Caption Mode.
+- An ongoing Android notification is shown while the floating overlay is active. Turning the switch off or stopping capture removes it.
+- The current overlay is fixed-position and has no drag/appearance controls yet. Android version and device behavior still require testing.
