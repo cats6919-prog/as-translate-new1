@@ -1,4 +1,4 @@
-package lk.as.translatenew1
+package lk.`as`.translatenew1
 
 import android.os.Handler
 import android.os.Looper
