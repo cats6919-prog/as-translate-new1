@@ -15,20 +15,26 @@ class ScreenCapturePermission {
       MethodChannel('lk.as.translatenew1/capture');
 
   /// Shows Android's official MediaProjection consent dialog.
-  ///
-  /// This only requests permission. It does not start recording or OCR.
-  /// Actual capture must be implemented in a foreground service and stopped
-  /// when the user ends the translation session.
   Future<ScreenCapturePermissionResult> request() async {
     final result = await _channel.invokeMapMethod<String, dynamic>(
       'requestScreenCapturePermission',
     );
-
     final version = await _channel.invokeMethod<int>('getAndroidVersion');
 
     return ScreenCapturePermissionResult(
       granted: result?['granted'] == true,
       androidVersion: version,
     );
+  }
+
+  /// Starts the visible Android foreground capture service after consent.
+  /// This milestone drains frames only; it does not run OCR or save images.
+  Future<void> start() async {
+    await _channel.invokeMethod<bool>('startScreenCapture');
+  }
+
+  /// Stops the active capture session.
+  Future<void> stop() async {
+    await _channel.invokeMethod<bool>('stopScreenCapture');
   }
 }
