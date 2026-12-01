@@ -187,6 +187,8 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
   final GoogleCloudTranslationService _translator = GoogleCloudTranslationService();
   final CaptionDeduplicator _deduplicator = CaptionDeduplicator();
   bool _translationBusy = false;
+  final Queue<String> _pendingCaptions = Queue<String>();
+  bool _isDisposed = false;
   String _latestTranslation = 'Sinhala translation will appear here.';
   bool _permissionGranted = false, _captureStarted = false, _busy = false, _paused = false;
   String _status = 'Select the subtitle area, then allow screen capture.';
@@ -216,16 +218,40 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
     }
   }
 
-  Future<void> _handleCaption(String caption) async {
-    if (!mounted || _translationBusy || !_deduplicator.shouldEmit(caption, DateTime.now())) return;
-    setState(() { _latestCaption = caption; _translationBusy = true; });
+  void _handleCaption(String caption) {
+    if (!mounted || !_deduplicator.shouldEmit(caption, DateTime.now())) return;
+    setState(() {
+      _latestCaption = caption;
+      _latestTranslation = 'Translating…';
+    });
+    // Keep a small bounded queue so a slow network does not create an
+    // unbounded backlog of old subtitle lines.
+    if (_pendingCaptions.length >= 5) _pendingCaptions.removeFirst();
+    _pendingCaptions.addLast(caption);
+    _drainTranslationQueue();
+  }
+
+  Future<void> _drainTranslationQueue() async {
+    if (_translationBusy || _isDisposed || _pendingCaptions.isEmpty) return;
+    _translationBusy = true;
+    if (mounted) setState(() {});
     try {
-      final translated = await _translator.translateToSinhala(text: caption);
-      if (mounted) setState(() => _latestTranslation = translated);
-    } catch (e) {
-      if (mounted) setState(() => _status = 'Translation error: $e');
+      while (_pendingCaptions.isNotEmpty && !_isDisposed) {
+        final caption = _pendingCaptions.removeFirst();
+        try {
+          final translated = await _translator.translateToSinhala(text: caption);
+          if (mounted && !_isDisposed) {
+            setState(() => _latestTranslation = translated);
+          }
+        } catch (e) {
+          if (mounted && !_isDisposed) {
+            setState(() => _status = 'Translation error: $e');
+          }
+        }
+      }
     } finally {
       _translationBusy = false;
+      if (mounted && !_isDisposed) setState(() {});
     }
   }
 
@@ -330,7 +356,11 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
 
   @override
   void dispose() {
+    _isDisposed = true;
+    _pendingCaptions.clear();
     _captionSubscription?.cancel();
+    if (_captureStarted) _capture.stop();
+    _translator.close();
     super.dispose();
   }
 
