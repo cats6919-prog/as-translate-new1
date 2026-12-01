@@ -314,7 +314,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
           ],
         ),
         Slider(
-          value: value.clamp(min, max),
+          value: value.clamp(min, max).toDouble(),
           min: min,
           max: max,
           onChanged: _captureStarted || _busy ? null : onChanged,
@@ -413,13 +413,13 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
             label: 'Left position',
             value: _left,
             valueText: '${(_left * 100).round()}%',
-            onChanged: (v) => setState(() => _left = v.clamp(0, 1 - _width)),
+            onChanged: (v) => setState(() => _left = v.clamp(0, 1 - _width).toDouble()),
           ),
           _regionSlider(
             label: 'Top position',
             value: _top,
             valueText: '${(_top * 100).round()}%',
-            onChanged: (v) => setState(() => _top = v.clamp(0, 1 - _height)),
+            onChanged: (v) => setState(() => _top = v.clamp(0, 1 - _height).toDouble()),
           ),
           _regionSlider(
             label: 'Area width',
@@ -427,7 +427,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
             valueText: '${(_width * 100).round()}%',
             min: 0.10,
             max: 1 - _left,
-            onChanged: (v) => setState(() => _width = v.clamp(0.10, 1 - _left)),
+            onChanged: (v) => setState(() => _width = v.clamp(0.10, 1 - _left).toDouble()),
           ),
           _regionSlider(
             label: 'Area height',
@@ -435,7 +435,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
             valueText: '${(_height * 100).round()}%',
             min: 0.05,
             max: 1 - _top,
-            onChanged: (v) => setState(() => _height = v.clamp(0.05, 1 - _top)),
+            onChanged: (v) => setState(() => _height = v.clamp(0.05, 1 - _top).toDouble()),
           ),
           const SizedBox(height: 8),
           Container(
