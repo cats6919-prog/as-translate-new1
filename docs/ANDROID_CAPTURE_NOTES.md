@@ -5,31 +5,35 @@
 - The consent result remains native; Android Intent objects are never sent through Flutter's StandardMessageCodec.
 - A non-exported Android foreground service owns the MediaProjection session and shows an ongoing notification.
 - Projection revocation, explicit stop, and service destruction trigger cleanup.
-- Flutter must provide a valid normalized video rectangle before capture can start.
+- Caption Mode now has manual percentage controls for the selected video rectangle (left, top, width, height).
+- Flutter validates the normalized rectangle and passes it to Android before capture starts.
 - Android converts each captured frame to a bitmap, crops it to the selected rectangle, and passes only that crop to on-device ML Kit text recognition.
 - The service does not run OCR on the full screen and does not persist raw frames.
-- Recognized text is sent to Flutter through an EventChannel.
+- Recognized text is sent to Flutter through an EventChannel; the setup screen subscribes and displays the latest OCR text.
 - Dart provides a region model, duplicate suppression, an OCR interface, and a bounded OCR-to-Sinhala-translation pipeline contract.
 - Unit tests cover normalized crop validation, deduplication, and Dart pipeline orchestration.
 
 ## Not yet implemented or verified
-- Flutter now provides a guide preview and percentage sliders for left/top/width/height. This is a manual region guide, not a live screenshot or automatic video-boundary detector; the user must match it to the video on their device.
-- The native OCR EventChannel is now subscribed to by the Caption Mode screen and recognized text is shown in a recent-detections list. It is not yet connected to the Sinhala translation pipeline, and no translated subtitle overlay is implemented.
+- The region selector currently uses manual percentage sliders; it does not show a live screenshot preview or draggable crop handles.
+- The native OCR stream is displayed as source text only. It is not yet wired into the Sinhala translation pipeline and no translated subtitle overlay is implemented.
+- Pause/resume controls are not yet implemented.
 - OCR quality and subtitle-only filtering have not yet been validated across YouTube, Facebook, TikTok, or other apps. The selected rectangle may still include video imagery other than subtitles; crop selection must be precise.
+- The current Android ML Kit recognizer uses its Latin script model; other scripts need additional OCR support.
 - No voice capture or internal playback audio capture is implemented.
 - The app has not been built or tested on a physical Android device. Gradle/ML Kit integration and Android API-level behavior remain unverified.
 
 ## Next implementation
-1. Improve the manual crop selector with a true captured-frame preview or draggable crop handles; current preview is only a guide.
-2. Connect the native caption EventChannel to a concrete Sinhala translation provider and deduplicate translated lines.
-3. Add translated subtitle overlay controls, pause/resume, and robust lifecycle/error handling.
-4. Test against video frames containing app controls, comments, notifications, subtitles at different positions, rotation, and changing aspect ratios.
-5. Run Flutter analysis and unit tests, then one coherent Android build and physical-device test.
+1. Add a live preview-based crop selector and draggable adjustment handles.
+2. Connect the native caption EventChannel to duplicate suppression and a real Sinhala translation provider.
+3. Add translated subtitle overlay controls, pause/resume/stop, and error/retry states.
+4. Add OCR support for the source scripts the user needs.
+5. Test against video frames containing app controls, comments, notifications, subtitles at different positions, rotation, and changing aspect ratios.
+6. Run Flutter analysis and unit tests, then one coherent Android build and physical-device test.
 
 ## Platform and privacy limits
 - Capture starts only after Android's explicit user consent.
 - A visible ongoing notification identifies active capture.
-- Some apps, secure windows, DRM-protected content, or source-app policy may block capture.
 - The app does not silently fall back to full-screen OCR.
+- Some apps, secure windows, DRM-protected content, or source-app policy may block capture.
 - OCR runs on-device; captured frames are not saved by this implementation.
 - Internal playback audio capture is separate and depends on source-app audio policy and Android version. Microphone capture must be an explicit fallback with a clear recording indicator and runtime permission.
