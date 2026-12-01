@@ -35,6 +35,8 @@ class ScreenCaptureService : Service() {
     companion object {
         const val ACTION_START = "lk.as.translatenew1.action.START_CAPTURE"
         const val ACTION_STOP = "lk.as.translatenew1.action.STOP_CAPTURE"
+        const val ACTION_PAUSE = "lk.as.translatenew1.action.PAUSE_CAPTURE"
+        const val ACTION_RESUME = "lk.as.translatenew1.action.RESUME_CAPTURE"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         const val EXTRA_REGION_LEFT = "region_left"
@@ -59,6 +61,7 @@ class ScreenCaptureService : Service() {
     private var regionWidth = 0.0
     private var regionHeight = 0.0
     private var isStopping = false
+    @Volatile private var isPaused = false
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() { stopCapture() }
@@ -72,6 +75,8 @@ class ScreenCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { stopCapture(); return START_NOT_STICKY }
+            ACTION_PAUSE -> { isPaused = true }
+            ACTION_RESUME -> { isPaused = false }
             ACTION_START -> startCapture(intent)
             else -> stopSelf()
         }
@@ -116,7 +121,7 @@ class ScreenCaptureService : Service() {
                     val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                     try {
                         val now = android.os.SystemClock.elapsedRealtime()
-                        if (now - lastOcrAt >= OCR_INTERVAL_MS && isRecognizing.compareAndSet(false, true)) {
+                        if (!isPaused && now - lastOcrAt >= OCR_INTERVAL_MS && isRecognizing.compareAndSet(false, true)) {
                             lastOcrAt = now
                             recognizeSelectedRegion(frame)
                         }
@@ -222,6 +227,7 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         if (isStopping) return
         isStopping = true
+        isPaused = false
         try {
             virtualDisplay?.release()
             virtualDisplay = null
