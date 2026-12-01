@@ -13,16 +13,16 @@
 - Unit tests cover normalized crop validation, deduplication, and Dart pipeline orchestration.
 
 ## Not yet implemented or verified
-- There is not yet a visual crop-selection/adjustment screen. A valid region must currently be supplied by the Flutter caller.
-- The native OCR stream is not yet wired into the translation pipeline and no translated subtitle overlay is implemented.
+- Flutter now provides a guide preview and percentage sliders for left/top/width/height. This is a manual region guide, not a live screenshot or automatic video-boundary detector; the user must match it to the video on their device.
+- The native OCR EventChannel is now subscribed to by the Caption Mode screen and recognized text is shown in a recent-detections list. It is not yet connected to the Sinhala translation pipeline, and no translated subtitle overlay is implemented.
 - OCR quality and subtitle-only filtering have not yet been validated across YouTube, Facebook, TikTok, or other apps. The selected rectangle may still include video imagery other than subtitles; crop selection must be precise.
 - No voice capture or internal playback audio capture is implemented.
 - The app has not been built or tested on a physical Android device. Gradle/ML Kit integration and Android API-level behavior remain unverified.
 
 ## Next implementation
-1. Build an on-screen crop selector with a preview and manual adjustment handles; do not start OCR without a valid selected region.
-2. Connect the native caption EventChannel to the Dart deduplicator and Sinhala translation pipeline.
-3. Add translated subtitle overlay controls, pause/resume/stop, and error/retry states.
+1. Improve the manual crop selector with a true captured-frame preview or draggable crop handles; current preview is only a guide.
+2. Connect the native caption EventChannel to a concrete Sinhala translation provider and deduplicate translated lines.
+3. Add translated subtitle overlay controls, pause/resume, and robust lifecycle/error handling.
 4. Test against video frames containing app controls, comments, notifications, subtitles at different positions, rotation, and changing aspect ratios.
 5. Run Flutter analysis and unit tests, then one coherent Android build and physical-device test.
 
