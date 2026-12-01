@@ -50,6 +50,16 @@ class ScreenCapturePermission {
     });
   }
 
+  /// Pauses OCR while keeping the Android capture session active.
+  Future<void> pause() async {
+    await _channel.invokeMethod<bool>('pauseScreenCapture');
+  }
+
+  /// Resumes OCR within the already selected video region.
+  Future<void> resume() async {
+    await _channel.invokeMethod<bool>('resumeScreenCapture');
+  }
+
   /// Stops the active capture session.
   Future<void> stop() async {
     await _channel.invokeMethod<bool>('stopScreenCapture');
