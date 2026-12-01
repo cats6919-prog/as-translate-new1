@@ -82,6 +82,7 @@ class _TranslationSettingsScreenState extends State<TranslationSettingsScreen> {
         obscureText: _obscure,
         autocorrect: false,
         enableSuggestions: false,
+        onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
           labelText: 'Google Cloud API key',
           hintText: 'Paste API key here',
