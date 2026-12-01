@@ -2,9 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'dart:async';
-
-import 'services/captions/video_region.dart';
 
 import 'platform/screen_capture_permission.dart';
 import 'services/captions/video_region.dart';
@@ -197,7 +194,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
             : 'Permission was not granted.';
       });
     } on PlatformException catch (e) {
-      if (mounted) setState(() => _status = 'Permission error: \${e.message ?? e.code}');
+      if (mounted) setState(() => _status = 'Permission error: ${e.message ?? e.code}');
     } catch (e) {
       if (mounted) setState(() => _status = 'Unable to request permission: $e');
     } finally {
@@ -232,7 +229,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
     } on PlatformException catch (e) {
       await _captionSubscription?.cancel();
       _captionSubscription = null;
-      if (mounted) setState(() => _status = 'Could not start: \${e.message ?? e.code}');
+      if (mounted) setState(() => _status = 'Could not start: ${e.message ?? e.code}');
     } catch (e) {
       await _captionSubscription?.cancel();
       _captionSubscription = null;
@@ -255,7 +252,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
         _status = 'Capture stopped.';
       });
     } on PlatformException catch (e) {
-      if (mounted) setState(() => _status = 'Could not stop: \${e.message ?? e.code}');
+      if (mounted) setState(() => _status = 'Could not stop: ${e.message ?? e.code}');
     } catch (e) {
       if (mounted) setState(() => _status = 'Could not stop capture: $e');
     } finally {
@@ -269,10 +266,10 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
   }) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Row(children: [
       Expanded(child: Text(label)),
-      Text('\${(value * 100).round()}%',
+      Text('${(value * 100).round()}%',
           style: const TextStyle(color: Color(0xFFFFC857))),
     ]),
-    Slider(value: value.clamp(0, max), min: 0, max: max,
+    Slider(value: value.clamp(0, max).toDouble(), min: 0, max: max,
       onChanged: _captureStarted || _busy ? null : onChanged),
   ]);
 
@@ -308,17 +305,17 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
             const SizedBox(height: 8),
             _regionSlider(label: 'Left edge', value: _left, max: 0.95,
               onChanged: (v) => setState(() {
-                _left = v; _width = _width.clamp(0.05, 1 - v);
+                _left = v; _width = _width.clamp(0.05, 1 - v).toDouble();
               })),
             _regionSlider(label: 'Top edge', value: _top, max: 0.95,
               onChanged: (v) => setState(() {
-                _top = v; _height = _height.clamp(0.05, 1 - v);
+                _top = v; _height = _height.clamp(0.05, 1 - v).toDouble();
               })),
             _regionSlider(label: 'Region width', value: _width, max: maxWidth,
               onChanged: (v) => setState(() => _width = v)),
             _regionSlider(label: 'Region height', value: _height, max: maxHeight,
               onChanged: (v) => setState(() => _height = v)),
-            Text('Selected: left \${(100 * _left).round()}%, top \${(100 * _top).round()}%, width \${(100 * _width).round()}%, height \${(100 * _height).round()}%',
+            Text('Selected: left ${(100 * _left).round()}%, top ${(100 * _top).round()}%, width ${(100 * _width).round()}%, height ${(100 * _height).round()}%',
               style: const TextStyle(color: Colors.white54, fontSize: 11)),
           ]),
         ),
