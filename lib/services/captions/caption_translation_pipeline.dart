@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import '../../features/live_translation/models/subtitle_line.dart';
 import 'caption_deduplicator.dart';
 import 'caption_ocr_service.dart';
