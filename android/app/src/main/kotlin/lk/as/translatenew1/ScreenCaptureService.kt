@@ -1,4 +1,4 @@
-package lk.as.translatenew1
+package lk.`as`.translatenew1
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -105,6 +105,7 @@ class ScreenCaptureService : Service() {
 
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val activeProjection = manager.getMediaProjection(resultCode, resultData)
+                ?: throw IllegalStateException("MediaProjection permission could not be initialized.")
             projection = activeProjection
             activeProjection.registerCallback(projectionCallback, Handler(mainLooper))
 
