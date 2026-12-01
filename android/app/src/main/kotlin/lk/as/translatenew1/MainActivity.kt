@@ -18,6 +18,11 @@ class MainActivity : FlutterActivity() {
     private var pendingProjectionResult: MethodChannel.Result? = null
     private var captureChannel: MethodChannel? = null
 
+    // Kept only in memory for the next native capture-service milestone.
+    // Android Intent objects must not be sent through Flutter's StandardMessageCodec.
+    private var projectionConsentData: Intent? = null
+    private var projectionResultCode: Int? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -75,22 +80,20 @@ class MainActivity : FlutterActivity() {
         pendingProjectionResult = null
 
         if (resultCode == Activity.RESULT_OK && data != null) {
-            // Consent data is deliberately not persisted. A later capture service
-            // must consume it in the same app session and stop on user request.
-            callback?.success(
-                mapOf(
-                    "granted" to true,
-                    "resultCode" to resultCode,
-                    "consentData" to data
-                )
-            )
+            projectionConsentData = data
+            projectionResultCode = resultCode
+            callback?.success(mapOf("granted" to true))
         } else {
+            projectionConsentData = null
+            projectionResultCode = null
             callback?.success(mapOf("granted" to false))
         }
     }
 
     override fun onDestroy() {
         pendingProjectionResult = null
+        projectionConsentData = null
+        projectionResultCode = null
         captureChannel?.setMethodCallHandler(null)
         captureChannel = null
         super.onDestroy()
