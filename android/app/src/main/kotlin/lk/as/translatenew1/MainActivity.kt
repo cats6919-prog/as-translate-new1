@@ -33,11 +33,71 @@ class MainActivity : FlutterActivity() {
                 "pauseScreenCapture" -> controlScreenCapture(ScreenCaptureService.ACTION_PAUSE, result)
                 "resumeScreenCapture" -> controlScreenCapture(ScreenCaptureService.ACTION_RESUME, result)
                 "getAndroidVersion" -> result.success(Build.VERSION.SDK_INT)
+                "hasOverlayPermission" -> result.success(
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                        android.provider.Settings.canDrawOverlays(this)
+                )
+                "openOverlaySettings" -> openOverlaySettings(result)
+                "showSubtitleOverlay" -> showSubtitleOverlay(call.arguments as? String, result)
+                "hideSubtitleOverlay" -> hideSubtitleOverlay(result)
                 else -> result.notImplemented()
             }
         }
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENTS)
             .setStreamHandler(CaptionEventBridge)
+    }
+
+
+    private fun openOverlaySettings(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            android.provider.Settings.canDrawOverlays(this)) {
+            result.success(true)
+            return
+        }
+        try {
+            val intent = Intent(
+                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+            result.success(true)
+        } catch (exception: Exception) {
+            result.error("OVERLAY_SETTINGS_FAILED", exception.message, null)
+        }
+    }
+
+    private fun showSubtitleOverlay(text: String?, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !android.provider.Settings.canDrawOverlays(this)) {
+            result.error("OVERLAY_PERMISSION_REQUIRED", "Allow display over other apps first.", null)
+            return
+        }
+        if (text.isNullOrBlank()) {
+            result.error("EMPTY_SUBTITLE", "Subtitle text is empty.", null)
+            return
+        }
+        try {
+            val overlayIntent = Intent(this, SubtitleOverlayService::class.java).apply {
+                action = SubtitleOverlayService.ACTION_SHOW
+                putExtra(SubtitleOverlayService.EXTRA_TEXT, text)
+            }
+            startService(overlayIntent)
+            result.success(true)
+        } catch (exception: Exception) {
+            result.error("OVERLAY_SHOW_FAILED", exception.message, null)
+        }
+    }
+
+    private fun hideSubtitleOverlay(result: MethodChannel.Result) {
+        try {
+            val overlayIntent = Intent(this, SubtitleOverlayService::class.java).apply {
+                action = SubtitleOverlayService.ACTION_HIDE
+            }
+            startService(overlayIntent)
+            result.success(true)
+        } catch (exception: Exception) {
+            result.error("OVERLAY_HIDE_FAILED", exception.message, null)
+        }
     }
 
     private fun requestScreenCapturePermission(result: MethodChannel.Result) {
