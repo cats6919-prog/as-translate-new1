@@ -182,12 +182,14 @@ class CaptureSetupScreen extends StatefulWidget {
   State<CaptureSetupScreen> createState() => _CaptureSetupScreenState();
 }
 
-class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
+class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBindingObserver {
   final ScreenCapturePermission _capture = ScreenCapturePermission();
   StreamSubscription<String>? _captionSubscription;
   final GoogleCloudTranslationService _translator = GoogleCloudTranslationService();
   final CaptionDeduplicator _deduplicator = CaptionDeduplicator();
   bool _translationBusy = false;
+  bool _overlayPermissionGranted = false;
+  bool _overlayEnabled = false;
   final Queue<String> _pendingCaptions = Queue<String>();
   bool _isDisposed = false;
   String _latestTranslation = 'Sinhala translation will appear here.';
@@ -195,6 +197,59 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
   String _status = 'Select the subtitle area, then allow screen capture.';
   String _latestCaption = 'Recognized captions will appear here.';
   double _left = 0, _top = 0.68, _width = 1, _height = 0.25;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshOverlayPermission();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshOverlayPermission();
+  }
+
+  Future<void> _refreshOverlayPermission() async {
+    try {
+      final granted = await _capture.hasOverlayPermission();
+      if (mounted) setState(() => _overlayPermissionGranted = granted);
+    } catch (_) {
+      // Overlay permission is optional; keep the in-app translation available.
+    }
+  }
+
+  Future<void> _requestOverlayPermission() async {
+    try {
+      await _capture.openOverlaySettings();
+      if (mounted) setState(() => _status = 'Allow Display over other apps, then return here.');
+    } catch (e) {
+      if (mounted) setState(() => _status = 'Could not open overlay settings: $e');
+    }
+  }
+
+  Future<void> _setOverlayEnabled(bool enabled) async {
+    if (enabled && !_overlayPermissionGranted) {
+      setState(() => _status = 'Please grant Display over other apps permission first.');
+      return;
+    }
+    setState(() => _overlayEnabled = enabled);
+    if (!enabled) {
+      try { await _capture.hideSubtitleOverlay(); } catch (_) {}
+      return;
+    }
+    final text = _latestTranslation;
+    if (text.trim().isNotEmpty && text != 'Sinhala translation will appear here.' && text != 'Translating…') {
+      try { await _capture.showSubtitleOverlay(text); }
+      catch (e) { if (mounted) setState(() => _status = 'Overlay error: $e'); }
+    }
+  }
+
+  Future<void> _showLatestTranslationInOverlay(String text) async {
+    if (!_overlayEnabled || !_overlayPermissionGranted || text.trim().isEmpty) return;
+    try { await _capture.showSubtitleOverlay(text); }
+    catch (e) { if (mounted) setState(() => _status = 'Overlay error: $e'); }
+  }
 
   VideoRegion get _region => VideoRegion(
     left: _left, top: _top, width: _width, height: _height);
@@ -243,6 +298,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
           final translated = await _translator.translateToSinhala(text: caption);
           if (mounted && !_isDisposed) {
             setState(() => _latestTranslation = translated);
+            await _showLatestTranslationInOverlay(translated);
           }
         } catch (e) {
           if (mounted && !_isDisposed) {
@@ -324,6 +380,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
     setState(() { _busy = true; _status = 'Stopping capture…'; });
     try {
       await _capture.stop();
+      await _capture.hideSubtitleOverlay();
       await _captionSubscription?.cancel();
       _captionSubscription = null;
       if (!mounted) return;
@@ -331,6 +388,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
         _captureStarted = false;
         _permissionGranted = false;
         _paused = false;
+        _overlayEnabled = false;
         _status = 'Capture stopped.';
       });
     } on PlatformException catch (e) {
@@ -358,9 +416,11 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
   @override
   void dispose() {
     _isDisposed = true;
+    WidgetsBinding.instance.removeObserver(this);
     _pendingCaptions.clear();
     if (_captionSubscription != null) unawaited(_captionSubscription!.cancel());
     if (_captureStarted) unawaited(_capture.stop().catchError((_) {}));
+    unawaited(_capture.hideSubtitleOverlay().catchError((_) {}));
     _translator.close();
     super.dispose();
   }
@@ -431,6 +491,27 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> {
             if (_translationBusy)
               const Padding(padding: EdgeInsets.only(top: 10),
                 child: LinearProgressIndicator(minHeight: 2)),
+            const Divider(height: 24),
+            const Text('FLOATING SUBTITLE OVERLAY', style: TextStyle(
+              color: Color(0xFFFFC857), fontWeight: FontWeight.bold, letterSpacing: 1)),
+            const SizedBox(height: 8),
+            Text(
+              _overlayPermissionGranted
+                  ? 'Permission granted. Sinhala subtitles can appear above other apps.'
+                  : 'Android requires separate permission to display subtitles above video apps.',
+              style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.4)),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _requestOverlayPermission,
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('Allow Display over other apps')),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _overlayEnabled,
+              onChanged: _busy ? null : _setOverlayEnabled,
+              title: const Text('Show Sinhala subtitles over video'),
+              subtitle: const Text('Floating subtitle appears near the bottom of the screen.'),
+            ),
           ]),
         ),
         const SizedBox(height: 18),
