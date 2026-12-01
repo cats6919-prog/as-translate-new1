@@ -7,8 +7,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -18,13 +21,15 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Owns one user-approved MediaProjection session.
- *
- * This milestone creates and safely tears down the projection display. Frames are
- * deliberately not saved or OCR-processed here; the next milestone will add a
- * user-selected video crop and a bounded frame-to-OCR pipeline.
+ * User-approved screen capture. Only the explicitly selected video rectangle
+ * is converted to a bitmap and passed to on-device OCR. Full-screen OCR is
+ * never used. Raw frames are closed immediately and are not persisted.
  */
 class ScreenCaptureService : Service() {
     companion object {
@@ -32,9 +37,13 @@ class ScreenCaptureService : Service() {
         const val ACTION_STOP = "lk.as.translatenew1.action.STOP_CAPTURE"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
-
+        const val EXTRA_REGION_LEFT = "region_left"
+        const val EXTRA_REGION_TOP = "region_top"
+        const val EXTRA_REGION_WIDTH = "region_width"
+        const val EXTRA_REGION_HEIGHT = "region_height"
         private const val CHANNEL_ID = "as_translate_screen_capture"
         private const val NOTIFICATION_ID = 4108
+        private const val OCR_INTERVAL_MS = 850L
     }
 
     private var projection: MediaProjection? = null
@@ -42,12 +51,17 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var workerThread: HandlerThread? = null
     private var workerHandler: Handler? = null
+    private var recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    private val isRecognizing = AtomicBoolean(false)
+    private var lastOcrAt = 0L
+    private var regionLeft = 0.0
+    private var regionTop = 0.0
+    private var regionWidth = 0.0
+    private var regionHeight = 0.0
     private var isStopping = false
 
     private val projectionCallback = object : MediaProjection.Callback() {
-        override fun onStop() {
-            stopCapture()
-        }
+        override fun onStop() { stopCapture() }
     }
 
     override fun onCreate() {
@@ -57,10 +71,7 @@ class ScreenCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> {
-                stopCapture()
-                return START_NOT_STICKY
-            }
+            ACTION_STOP -> { stopCapture(); return START_NOT_STICKY }
             ACTION_START -> startCapture(intent)
             else -> stopSelf()
         }
@@ -69,10 +80,13 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture(intent: Intent) {
         if (projection != null) return
-
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
         val resultData = readProjectionIntent(intent)
-        if (resultCode == 0 || resultData == null) {
+        regionLeft = intent.getDoubleExtra(EXTRA_REGION_LEFT, -1.0)
+        regionTop = intent.getDoubleExtra(EXTRA_REGION_TOP, -1.0)
+        regionWidth = intent.getDoubleExtra(EXTRA_REGION_WIDTH, -1.0)
+        regionHeight = intent.getDoubleExtra(EXTRA_REGION_HEIGHT, -1.0)
+        if (resultCode == 0 || resultData == null || !validRegion()) {
             stopSelf()
             return
         }
@@ -80,80 +94,127 @@ class ScreenCaptureService : Service() {
         try {
             val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
+                startForeground(NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else startForeground(NOTIFICATION_ID, notification)
 
-            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE)
-                as MediaProjectionManager
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val activeProjection = manager.getMediaProjection(resultCode, resultData)
             projection = activeProjection
             activeProjection.registerCallback(projectionCallback, Handler(mainLooper))
 
             val metrics = getDisplayMetrics()
-            val width = metrics.widthPixels.coerceAtLeast(1)
-            val height = metrics.heightPixels.coerceAtLeast(1)
+            val frameWidth = metrics.widthPixels.coerceAtLeast(1)
+            val frameHeight = metrics.heightPixels.coerceAtLeast(1)
             val density = metrics.densityDpi.coerceAtLeast(1)
 
             workerThread = HandlerThread("AsTranslateFrameReader").also { it.start() }
             workerHandler = Handler(workerThread!!.looper)
-
-            imageReader = ImageReader.newInstance(
-                width,
-                height,
-                android.graphics.PixelFormat.RGBA_8888,
-                2
-            ).also { reader ->
+            imageReader = ImageReader.newInstance(frameWidth, frameHeight,
+                android.graphics.PixelFormat.RGBA_8888, 2).also { reader ->
                 reader.setOnImageAvailableListener({ source ->
-                    // Drain and release frames to avoid ImageReader buffer exhaustion.
-                    // No frame is persisted or analyzed in this milestone.
-                    val frame = source.acquireLatestImage()
-                    frame?.close()
+                    val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                    try {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastOcrAt >= OCR_INTERVAL_MS && isRecognizing.compareAndSet(false, true)) {
+                            lastOcrAt = now
+                            recognizeSelectedRegion(frame)
+                        }
+                    } catch (error: Exception) {
+                        isRecognizing.set(false)
+                        CaptionEventBridge.emitError(error.message ?: "Unable to read captured frame.")
+                    } finally {
+                        frame.close()
+                    }
                 }, workerHandler)
             }
 
             virtualDisplay = activeProjection.createVirtualDisplay(
-                "AS_TRANSLATE_NEW1_CAPTURE",
-                width,
-                height,
-                density,
+                "AS_TRANSLATE_NEW1_CAPTURE", frameWidth, frameHeight, density,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                imageReader!!.surface,
-                null,
-                workerHandler
-            )
-        } catch (_: Exception) {
+                imageReader!!.surface, null, workerHandler)
+        } catch (error: Exception) {
+            CaptionEventBridge.emitError(error.message ?: "Screen capture could not start.")
             stopCapture()
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun readProjectionIntent(intent: Intent): Intent? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-        } else {
-            intent.getParcelableExtra(EXTRA_RESULT_DATA)
+    private fun validRegion(): Boolean =
+        regionLeft.isFinite() && regionTop.isFinite() &&
+        regionWidth.isFinite() && regionHeight.isFinite() &&
+        regionLeft >= 0 && regionTop >= 0 &&
+        regionWidth > 0 && regionHeight > 0 &&
+        regionLeft + regionWidth <= 1 && regionTop + regionHeight <= 1
+
+    private fun recognizeSelectedRegion(frame: Image) {
+        val bitmap = imageToBitmap(frame)
+        if (bitmap == null) {
+            isRecognizing.set(false)
+            return
         }
+        val left = (regionLeft * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+        val top = (regionTop * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+        val right = ((regionLeft + regionWidth) * bitmap.width).toInt().coerceIn(left + 1, bitmap.width)
+        val bottom = ((regionTop + regionHeight) * bitmap.height).toInt().coerceIn(top + 1, bitmap.height)
+        val crop = Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+        bitmap.recycle()
+
+        recognizer.process(InputImage.fromBitmap(crop, 0))
+            .addOnSuccessListener { result ->
+                val lines = result.textBlocks.flatMap { block -> block.lines }.map { it.text.trim() }
+                    .filter { it.isNotEmpty() }
+                if (lines.isNotEmpty()) CaptionEventBridge.emit(lines.joinToString(" "))
+            }
+            .addOnFailureListener { error ->
+                CaptionEventBridge.emitError(error.message ?: "Subtitle text recognition failed.")
+            }
+            .addOnCompleteListener {
+                crop.recycle()
+                isRecognizing.set(false)
+            }
     }
+
+    private fun imageToBitmap(image: Image): Bitmap? {
+        val plane = image.planes.firstOrNull() ?: return null
+        val buffer = plane.buffer
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        val width = image.width
+        val height = image.height
+        if (pixelStride < 4 || rowStride < width * pixelStride) return null
+        val bytes = ByteArray(buffer.remaining())
+        buffer.get(bytes)
+        val pixels = IntArray(width * height)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val offset = y * rowStride + x * pixelStride
+                if (offset + 3 >= bytes.size) return null
+                val red = bytes[offset].toInt() and 0xff
+                val green = bytes[offset + 1].toInt() and 0xff
+                val blue = bytes[offset + 2].toInt() and 0xff
+                val alpha = bytes[offset + 3].toInt() and 0xff
+                pixels[y * width + x] = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+            }
+        }
+        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun readProjectionIntent(intent: Intent): Intent? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        else intent.getParcelableExtra(EXTRA_RESULT_DATA)
 
     @Suppress("DEPRECATION")
     private fun getDisplayMetrics(): DisplayMetrics {
         val metrics = DisplayMetrics()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bounds = getSystemService(WindowManager::class.java)
-                .currentWindowMetrics.bounds
-            val density = resources.displayMetrics.densityDpi
+            val bounds = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
             metrics.widthPixels = bounds.width()
             metrics.heightPixels = bounds.height()
-            metrics.densityDpi = density
+            metrics.densityDpi = resources.displayMetrics.densityDpi
         } else {
-            (getSystemService(Context.WINDOW_SERVICE) as WindowManager)
-                .defaultDisplay.getRealMetrics(metrics)
+            (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
         }
         return metrics
     }
@@ -161,57 +222,43 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         if (isStopping) return
         isStopping = true
-
         try {
             virtualDisplay?.release()
             virtualDisplay = null
-
             imageReader?.setOnImageAvailableListener(null, null)
             imageReader?.close()
             imageReader = null
-
             projection?.unregisterCallback(projectionCallback)
             projection?.stop()
             projection = null
-        } catch (_: Exception) {
-            // Continue cleanup even if the projection was already revoked.
-        }
-
+        } catch (_: Exception) { }
         workerThread?.quitSafely()
         workerThread = null
         workerHandler = null
-
+        recognizer.close()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Screen translation capture",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Visible notification while screen capture is active"
+            val channel = NotificationChannel(CHANNEL_ID, "Screen translation capture",
+                NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Visible notification while screen capture and subtitle reading are active"
             }
-            getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
     private fun buildNotification(): Notification {
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            Notification.Builder(this, CHANNEL_ID) else {
+            @Suppress("DEPRECATION") Notification.Builder(this)
         }
-        return builder
-            .setContentTitle("AS TRANSLATE NEW1")
-            .setContentText("Screen capture is active. Stop it from the app.")
+        return builder.setContentTitle("AS TRANSLATE NEW1")
+            .setContentText("Reading subtitles only inside the selected video area.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setOngoing(true)
-            .build()
+            .setOngoing(true).build()
     }
 
     override fun onDestroy() {
@@ -222,10 +269,9 @@ class ScreenCaptureService : Service() {
                 imageReader?.close()
                 projection?.unregisterCallback(projectionCallback)
                 projection?.stop()
-            } catch (_: Exception) {
-                // Best-effort cleanup during service destruction.
-            }
+            } catch (_: Exception) { }
             workerThread?.quitSafely()
+            recognizer.close()
             virtualDisplay = null
             imageReader = null
             projection = null
