@@ -15,10 +15,10 @@ class OfflineWhisperService {
 
   Future<String?> getInstalledModelDirectory() async {
     final support = await getApplicationSupportDirectory();
-    final directory = Directory('\${support.path}/$modelFolderName');
-    final encoder = File('\${directory.path}/tiny.en-encoder.int8.onnx');
-    final decoder = File('\${directory.path}/tiny.en-decoder.int8.onnx');
-    final tokens = File('\${directory.path}/tiny.en-tokens.txt');
+    final directory = Directory('${support.path}/$modelFolderName');
+    final encoder = File('${directory.path}/tiny.en-tiny.en-encoder.int8.onnx');
+    final decoder = File('${directory.path}/tiny.en-tiny.en-decoder.int8.onnx');
+    final tokens = File('${directory.path}/tiny.en-tiny.en-tokens.txt');
     if (await encoder.exists() && await decoder.exists() && await tokens.exists()) {
       _modelDirectory = directory.path;
       return directory.path;
@@ -28,12 +28,12 @@ class OfflineWhisperService {
 
   Future<void> downloadModel({required void Function(int received, int total) onProgress}) async {
     final support = await getApplicationSupportDirectory();
-    final target = Directory('\${support.path}/$modelFolderName');
+    final target = Directory('${support.path}/$modelFolderName');
     if (await target.exists()) await target.delete(recursive: true);
     await target.create(recursive: true);
     final response = await _client.send(http.Request('GET', Uri.parse(modelUrl)))
         .timeout(const Duration(minutes: 3));
-    if (response.statusCode != 200) throw HttpException('Model download failed (HTTP \${response.statusCode}).');
+    if (response.statusCode != 200) throw HttpException('Model download failed (HTTP ${response.statusCode}).');
     final total = response.contentLength ?? -1;
     final bytes = BytesBuilder(copy: false);
     var received = 0;
@@ -47,8 +47,8 @@ class OfflineWhisperService {
     for (final entry in archive.files) {
       if (!entry.isFile) continue;
       final name = entry.name.split('/').last;
-      if (name != 'encoder.int8.onnx' && name != 'decoder.int8.onnx' && name != 'tokens.txt') continue;
-      await File('\${target.path}/$name').writeAsBytes(entry.content as List<int>, flush: true);
+      if (name != 'tiny.en-encoder.int8.onnx' && name != 'tiny.en-decoder.int8.onnx' && name != 'tiny.en-tokens.txt') continue;
+      await File('${target.path}/$name').writeAsBytes(entry.content as List<int>, flush: true);
     }
     final installed = await getInstalledModelDirectory();
     if (installed == null) {
@@ -64,12 +64,12 @@ class OfflineWhisperService {
     _recognizer?.free();
     final model = sherpa.OfflineModelConfig(
       whisper: sherpa.OfflineWhisperModelConfig(
-        encoder: '$directory/encoder.int8.onnx',
-        decoder: '$directory/decoder.int8.onnx',
+        encoder: '$directory/tiny.en-encoder.int8.onnx',
+        decoder: '$directory/tiny.en-decoder.int8.onnx',
         language: 'en',
         task: 'transcribe',
       ),
-      tokens: '$directory/tokens.txt',
+      tokens: '$directory/tiny.en-tokens.txt',
       modelType: 'whisper',
       numThreads: 2,
       provider: 'cpu',
