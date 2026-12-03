@@ -19,16 +19,16 @@ class SubtitleVideoRenderer {
     }
 
     final temp = await getTemporaryDirectory();
-    final work = await Directory('\${temp.path}/as_live_translator_render').create(recursive: true);
+    final work = await Directory('${temp.path}/as_live_translator_render').create(recursive: true);
     final stamp = DateTime.now().millisecondsSinceEpoch;
-    final srt = File('\${work.path}/captions_$stamp.srt');
-    final output = File('\${work.path}/translated_$stamp.mp4');
+    final srt = File('${work.path}/captions_$stamp.srt');
+    final output = File('${work.path}/translated_$stamp.mp4');
     await srt.writeAsString(srtContent, flush: true);
 
     await FFmpegKitConfig.setFontDirectoryList(['/system/fonts', work.path]);
     final primary = yellowText ? '&H0000D7FF' : '&H00FFFFFF';
     final style = 'FontName=Noto Sans Sinhala,FontSize=$fontSize,PrimaryColour=$primary,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=$marginBottom';
-    final filter = "subtitles=filename='\${_escapeFilterPath(srt.path)}':fontsdir='/system/fonts':force_style='$style'";
+    final filter = "subtitles=filename='${_escapeFilterPath(srt.path)}':fontsdir='/system/fonts':force_style='$style'";
     final command = [
       '-y',
       '-i', input.path,
@@ -47,7 +47,7 @@ class SubtitleVideoRenderer {
     }
     final logs = await session.getOutput();
     final failure = await session.getFailStackTrace();
-    throw Exception('Video rendering failed. \${logs ?? ''} \${failure ?? ''}'.trim());
+    throw Exception('Video rendering failed. ${logs ?? ''} ${failure ?? ''}'.trim());
   }
 
   String _escapeFilterPath(String value) {
