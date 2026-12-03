@@ -120,7 +120,7 @@ class _TranslationSettingsScreenState extends State<TranslationSettingsScreen> {
                   icon: Icons.offline_bolt_outlined,
                   title: 'Offline Mode',
                   description:
-                      'Planned: download an English speech-recognition model to this device and transcribe without internet. The model download and offline recognition engine are not connected yet.',
+                      'An English Whisper tiny model can be downloaded from the Offline English Model screen. Speech recognition then runs on this device; Sinhala translation still requires internet.',
                 ),
                 const SizedBox(height: 20),
                 if (_mode == SpeechMode.onlineFree) ...[
