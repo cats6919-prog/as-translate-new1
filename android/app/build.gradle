@@ -19,7 +19,7 @@ android {
 
     defaultConfig {
         applicationId "lk.as.translatenew1"
-        minSdk 23
+        minSdk 24
         targetSdk flutter.targetSdkVersion
         versionCode flutter.versionCode + 1
         versionName flutter.versionName
