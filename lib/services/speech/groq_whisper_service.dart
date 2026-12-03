@@ -8,6 +8,12 @@ import 'package:http/http.dart' as http;
 ///
 /// Audio must be captured or selected by the app before calling this service.
 /// Groq's speech-to-text endpoint is not a continuous streaming endpoint.
+class GroqTranscript {
+  const GroqTranscript({required this.text, this.language});
+  final String text;
+  final String? language;
+}
+
 class GroqWhisperService {
   GroqWhisperService({
     FlutterSecureStorage? storage,
@@ -22,7 +28,7 @@ class GroqWhisperService {
   final FlutterSecureStorage _storage;
   final http.Client _client;
 
-  Future<String> transcribe({
+  Future<GroqTranscript> transcribe({
     required Uint8List audioBytes,
     required String fileName,
     String model = 'whisper-large-v3-turbo',
@@ -43,7 +49,7 @@ class GroqWhisperService {
     final request = http.MultipartRequest('POST', Uri.parse(_endpoint))
       ..headers['Authorization'] = 'Bearer $apiKey'
       ..fields['model'] = model
-      ..fields['response_format'] = 'json'
+      ..fields['response_format'] = 'verbose_json'
       ..fields['temperature'] = '0'
       ..files.add(http.MultipartFile.fromBytes(
         'file',
@@ -80,7 +86,26 @@ class GroqWhisperService {
     if (transcript is! String || transcript.trim().isEmpty) {
       throw const FormatException('Groq returned an empty transcript.');
     }
-    return transcript.trim();
+    final detected = decoded['language']?.toString().toLowerCase();
+    return GroqTranscript(
+      text: transcript.trim(),
+      language: _languageCode(detected),
+    );
+  }
+
+  String? _languageCode(String? language) {
+    if (language == null || language.isEmpty) return null;
+    const codes = <String, String>{
+      'english': 'en', 'sinhala': 'si', 'tamil': 'ta', 'hindi': 'hi',
+      'japanese': 'ja', 'korean': 'ko', 'chinese': 'zh', 'spanish': 'es',
+      'french': 'fr', 'german': 'de', 'italian': 'it', 'portuguese': 'pt',
+      'russian': 'ru', 'arabic': 'ar', 'dutch': 'nl', 'thai': 'th',
+      'turkish': 'tr', 'vietnamese': 'vi', 'indonesian': 'id',
+      'malay': 'ms', 'bengali': 'bn', 'urdu': 'ur', 'polish': 'pl',
+      'ukrainian': 'uk', 'swedish': 'sv', 'norwegian': 'no',
+      'danish': 'da', 'greek': 'el', 'hebrew': 'he', 'persian': 'fa',
+    };
+    return codes[language] ?? (language.length == 2 ? language : null);
   }
 
   void close() => _client.close();
