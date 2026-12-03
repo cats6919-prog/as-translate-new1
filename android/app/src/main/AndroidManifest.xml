@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
-        android:label="AS TRANSLATE NEW1"
+        android:label="AS LIVE TRANSLATOR"
         android:icon="@mipmap/ic_launcher"
         android:name="${applicationName}">
         <activity
