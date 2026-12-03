@@ -16,9 +16,9 @@ class OfflineWhisperService {
   Future<String?> getInstalledModelDirectory() async {
     final support = await getApplicationSupportDirectory();
     final directory = Directory('${support.path}/$modelFolderName');
-    final encoder = File('${directory.path}/tiny.en-tiny.en-encoder.int8.onnx');
-    final decoder = File('${directory.path}/tiny.en-tiny.en-decoder.int8.onnx');
-    final tokens = File('${directory.path}/tiny.en-tiny.en-tokens.txt');
+    final encoder = File('${directory.path}/tiny.en-encoder.int8.onnx');
+    final decoder = File('${directory.path}/tiny.en-decoder.int8.onnx');
+    final tokens = File('${directory.path}/tiny.en-tokens.txt');
     if (await encoder.exists() && await decoder.exists() && await tokens.exists()) {
       _modelDirectory = directory.path;
       return directory.path;
