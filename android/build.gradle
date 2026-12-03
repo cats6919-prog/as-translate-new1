@@ -11,20 +11,20 @@ subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
 }
 
-subprojects {
-    project.evaluationDependsOn(":app")
-}
-
-// Apply the compile SDK override after Android plugins have finished configuring
-// their library modules, without registering project.afterEvaluate callbacks.
-gradle.projectsEvaluated {
-    rootProject.subprojects.each { project ->
+// Configure Android library modules before evaluation so their variants use API 36.
+subprojects { project ->
+    project.plugins.withId("com.android.library") {
         def androidExtension = project.extensions.findByName("android")
-        if (androidExtension != null && project.plugins.hasPlugin("com.android.library")) {
+        if (androidExtension != null) {
             androidExtension.compileSdkVersion(36)
         }
     }
 }
+
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
