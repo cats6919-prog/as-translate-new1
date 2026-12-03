@@ -173,22 +173,6 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  static void _showComingSoon(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF18231F),
-        title: const Text('Under development'),
-        content: const Text('This feature is not active yet.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class CaptureSetupScreen extends StatefulWidget {
@@ -565,14 +549,12 @@ class _ModeCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.comingSoon = false,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
-  final bool comingSoon;
 
   @override
   Widget build(BuildContext context) {
@@ -607,7 +589,7 @@ class _ModeCard extends StatelessWidget {
                 ),
               ),
               Icon(
-                comingSoon ? Icons.lock_clock_outlined : Icons.chevron_right_rounded,
+                Icons.chevron_right_rounded,
                 color: Colors.white54,
               ),
             ],
