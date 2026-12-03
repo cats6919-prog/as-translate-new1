@@ -64,7 +64,7 @@ class _VideoSubtitleEditorScreenState extends State<VideoSubtitleEditorScreen> {
       if (entries.isEmpty) throw Exception('No valid SRT subtitle entries found.');
       setState(() {
         _cues..clear()..addAll(entries);
-        _status = 'Imported \${entries.length} subtitle lines.';
+        _status = 'Imported ${entries.length} subtitle lines.';
       });
     } catch (e) {
       if (mounted) setState(() => _status = 'SRT import failed: $e');
@@ -90,11 +90,11 @@ class _VideoSubtitleEditorScreenState extends State<VideoSubtitleEditorScreen> {
       if (_millis(cue.end) <= _millis(cue.start)) {
         throw FormatException('Subtitle $number must end after it starts.');
       }
-      blocks.add('$number\n\${cue.start} --> \${cue.end}\n$text');
+      blocks.add('$number\n${cue.start} --> ${cue.end}\n$text');
       number++;
     }
     if (blocks.isEmpty) throw const FormatException('Add at least one subtitle line.');
-    return '\${blocks.join('\n\n')}\n';
+    return '${blocks.join('\n\n')}\n';
   }
 
   Future<void> _exportSrt() async {
@@ -128,7 +128,7 @@ class _VideoSubtitleEditorScreenState extends State<VideoSubtitleEditorScreen> {
         yellowText: _yellowText,
       );
       if (!mounted) return;
-      setState(() => _status = 'MP4 ready: \${output.path.split('/').last}');
+      setState(() => _status = 'MP4 ready: ${output.path.split('/').last}');
       await Share.shareXFiles(
         [XFile(output.path, mimeType: 'video/mp4')],
         text: 'AS LIVE TRANSLATOR – Sinhala subtitled video',
@@ -210,7 +210,7 @@ class _VideoSubtitleEditorScreenState extends State<VideoSubtitleEditorScreen> {
       padding: const EdgeInsets.all(14), child: Column(
         crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text('Subtitle \${index + 1}', style: const TextStyle(fontWeight: FontWeight.bold))),
+            Expanded(child: Text('Subtitle ${index + 1}', style: const TextStyle(fontWeight: FontWeight.bold))),
             IconButton(onPressed: _busy ? null : () => setState(() => _cues.removeAt(index)),
               icon: const Icon(Icons.delete_outline, color: Colors.redAccent)),
           ]),
