@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -43,7 +46,7 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
     if (_running || _busy) return;
     setState(() { _busy = true; _status = 'Checking Android audio permission…'; });
     try {
-      final permission = await Permission.audio.request();
+      final permission = await Permission.microphone.request();
       if (!permission.isGranted) {
         throw Exception('Allow microphone/audio permission in Android settings.');
       }
