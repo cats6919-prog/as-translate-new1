@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'features/voice/voice_capture_screen.dart';
 import 'features/editor/video_subtitle_editor_screen.dart';
+import 'features/settings/offline_model_screen.dart';
 
 import 'platform/screen_capture_permission.dart';
 import 'services/captions/video_region.dart';
@@ -132,6 +133,15 @@ class HomeScreen extends StatelessWidget {
               subtitle: 'Listen to video speech and translate it into Sinhala.',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const VoiceCaptureScreen()),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _ModeCard(
+              icon: Icons.offline_bolt_outlined,
+              title: 'Offline English Model',
+              subtitle: 'Download the on-device speech recognition model.',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const OfflineModelScreen()),
               ),
             ),
             const SizedBox(height: 12),
