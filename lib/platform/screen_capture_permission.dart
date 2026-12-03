@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 
 import '../services/captions/video_region.dart';
@@ -17,6 +19,8 @@ class ScreenCapturePermission {
       MethodChannel('lk.as.translatenew1/capture');
   static const EventChannel _captionEvents =
       EventChannel('lk.as.translatenew1/captions');
+  static const EventChannel _audioEvents =
+      EventChannel('lk.as.translatenew1/audio');
 
   /// Shows Android's official MediaProjection consent dialog.
   Future<ScreenCapturePermissionResult> request() async {
@@ -75,7 +79,21 @@ class ScreenCapturePermission {
     await _channel.invokeMethod<bool>('hideSubtitleOverlay');
   }
 
-  /// Stops the active capture session.
+  /// Emits WAV audio chunks from Android playback capture.
+  Stream<Uint8List> get audioChunks => _audioEvents
+      .receiveBroadcastStream()
+      .where((event) => event is Uint8List)
+      .cast<Uint8List>();
+
+  Future<void> startAudioCapture() async {
+    await _channel.invokeMethod<bool>('startAudioCapture');
+  }
+
+  Future<void> stopAudioCapture() async {
+    await _channel.invokeMethod<bool>('stopAudioCapture');
+  }
+
+  /// Stops the active screen capture session.
   Future<void> stop() async {
     await _channel.invokeMethod<bool>('stopScreenCapture');
   }
