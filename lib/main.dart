@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'features/voice/voice_capture_screen.dart';
+import 'features/editor/video_subtitle_editor_screen.dart';
 
 import 'platform/screen_capture_permission.dart';
 import 'services/captions/video_region.dart';
@@ -147,8 +148,9 @@ class HomeScreen extends StatelessWidget {
               icon: Icons.video_library_outlined,
               title: 'Video Subtitle Editor',
               subtitle: 'Edit and export Sinhala subtitles for saved videos.',
-              comingSoon: true,
-              onTap: () => _showComingSoon(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const VideoSubtitleEditorScreen()),
+              ),
             ),
             const SizedBox(height: 22),
             const Text(
