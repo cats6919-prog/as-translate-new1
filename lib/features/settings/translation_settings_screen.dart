@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'offline_model_screen.dart';
 
 enum SpeechMode { onlineFree, offline }
 
@@ -112,7 +113,7 @@ class _TranslationSettingsScreenState extends State<TranslationSettingsScreen> {
                   icon: Icons.cloud_outlined,
                   title: 'Online Free Mode',
                   description:
-                      'Planned: send captured audio to Groq Whisper for speech-to-text. An internet connection and your own Groq API key are required. Usage is subject to provider limits and terms.',
+                      'Transcribe permitted video playback audio with Groq Whisper. An internet connection and your own Groq API key are required. Usage is subject to provider limits and terms.',
                 ),
                 const SizedBox(height: 12),
                 _modeCard(
@@ -167,9 +168,19 @@ class _TranslationSettingsScreenState extends State<TranslationSettingsScreen> {
                           ]),
                           SizedBox(height: 8),
                           Text(
-                            'Model download, storage-size display, and offline speech recognition will be added in the next implementation step.',
+                            'Download the English Whisper tiny model once. Speech recognition then runs on this device; Sinhala translation still needs an internet connection.',
                             style: TextStyle(
                                 color: Colors.white70, height: 1.45),
+                          ),
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const OfflineModelScreen(),
+                              ),
+                            ),
+                            icon: const Icon(Icons.download),
+                            label: const Text('Manage offline model'),
                           ),
                         ],
                       ),
