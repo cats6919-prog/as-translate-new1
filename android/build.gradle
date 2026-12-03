@@ -15,17 +15,16 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
-// Keep Flutter plugin Android library modules on the same compile SDK as the app.
-// Some plugins (including flutter_plugin_android_lifecycle) otherwise default to API 34.
-subprojects {
-    afterEvaluate { project ->
+// Keep Flutter Android library plugins on the same compile SDK as the app.
+// Configure as soon as the Android library plugin is applied; do not use afterEvaluate.
+subprojects { project ->
+    project.plugins.withId("com.android.library") {
         def androidExtension = project.extensions.findByName("android")
         if (androidExtension != null) {
             androidExtension.compileSdkVersion(36)
         }
     }
 }
-
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
