@@ -29,7 +29,7 @@ class AsTranslateNew1App extends StatelessWidget {
     const accent = Color(0xFF19C37D);
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'AS TRANSLATE NEW1',
+      title: 'AS LIVE TRANSLATOR',
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: background,
@@ -59,7 +59,7 @@ class HomeScreen extends StatelessWidget {
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('AS TRANSLATE NEW1',
+            Text('AS LIVE TRANSLATOR',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             Text('Video subtitles to Sinhala',
                 style: TextStyle(fontSize: 11, color: Colors.white60)),
@@ -77,7 +77,7 @@ class HomeScreen extends StatelessWidget {
             tooltip: 'About',
             onPressed: () => showAboutDialog(
               context: context,
-              applicationName: 'AS TRANSLATE NEW1',
+              applicationName: 'AS LIVE TRANSLATOR',
               applicationVersion: 'Development build',
               children: const [
                 Text('Live Sinhala voice and video-caption translation is being built in stages.'),
