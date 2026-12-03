@@ -159,8 +159,8 @@ class _TranslationSettingsScreenState extends State<TranslationSettingsScreen> {
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Row(children: [
+                        children: [
+                          const Row(children: [
                             Icon(Icons.download_for_offline_outlined),
                             SizedBox(width: 8),
                             Text('Offline model',
@@ -215,7 +215,7 @@ class _TranslationSettingsScreenState extends State<TranslationSettingsScreen> {
                         TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 const Text(
-                  'Internal audio capture is a separate Android implementation step. It works only when Android version and the video app allow playback capture; apps using protected audio or DRM may block it. Microphone capture can be offered as a fallback.',
+                  'Audio-only translation captures permitted video playback audio on Android 10 or later. Apps using protected audio or DRM may block capture. Chrome playback may work when the page and Android allow it.',
                   style: TextStyle(color: Colors.white70, height: 1.5),
                 ),
               ],
