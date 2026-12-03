@@ -15,12 +15,12 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
-// Keep Flutter Android library plugins on the same compile SDK as the app.
-// Configure as soon as the Android library plugin is applied; do not use afterEvaluate.
-subprojects { project ->
-    project.plugins.withId("com.android.library") {
+// Apply the compile SDK override after Android plugins have finished configuring
+// their library modules, without registering project.afterEvaluate callbacks.
+gradle.projectsEvaluated {
+    rootProject.subprojects.each { project ->
         def androidExtension = project.extensions.findByName("android")
-        if (androidExtension != null) {
+        if (androidExtension != null && project.plugins.hasPlugin("com.android.library")) {
             androidExtension.compileSdkVersion(36)
         }
     }
