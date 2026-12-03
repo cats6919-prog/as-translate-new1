@@ -1,40 +1,254 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-class TranslationSettingsScreen extends StatelessWidget {
+enum SpeechMode { onlineFree, offline }
+
+class TranslationSettingsScreen extends StatefulWidget {
   const TranslationSettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Translation settings')),
-    body: ListView(padding: const EdgeInsets.all(20), children: const [
-      Icon(Icons.translate_rounded, color: Color(0xFF19C37D), size: 44),
-      SizedBox(height: 14),
-      Text('Free Sinhala translation',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-      SizedBox(height: 8),
-      Text(
-        'Caption Mode uses the MyMemory translation service for English to Sinhala translation. No Google Cloud account, API key or payment card is required. An internet connection is required.',
-        style: TextStyle(color: Colors.white70, height: 1.5)),
-      SizedBox(height: 18),
-      Card(
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Icon(Icons.check_circle, color: Color(0xFF19C37D)),
-              SizedBox(width: 8),
-              Text('No API key required',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-            ]),
-            SizedBox(height: 8),
-            Text('Free anonymous usage is limited to about 5,000 characters per day. Translation quality and availability can vary.'),
-          ]),
+  State<TranslationSettingsScreen> createState() =>
+      _TranslationSettingsScreenState();
+}
+
+class _TranslationSettingsScreenState extends State<TranslationSettingsScreen> {
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  static const String _modeKey = 'speech_mode';
+  static const String _groqKey = 'groq_api_key';
+
+  final TextEditingController _apiKeyController = TextEditingController();
+  SpeechMode _mode = SpeechMode.onlineFree;
+  bool _loading = true;
+  bool _saving = false;
+  bool _showApiKey = false;
+  String? _message;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final savedMode = await _storage.read(key: _modeKey);
+      final savedKey = await _storage.read(key: _groqKey);
+      if (!mounted) return;
+      setState(() {
+        _mode = savedMode == 'offline'
+            ? SpeechMode.offline
+            : SpeechMode.onlineFree;
+        _apiKeyController.text = savedKey ?? '';
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _message = 'Could not read saved settings on this device.';
+      });
+    }
+  }
+
+  Future<void> _saveSettings() async {
+    setState(() {
+      _saving = true;
+      _message = null;
+    });
+    try {
+      await _storage.write(
+        key: _modeKey,
+        value: _mode == SpeechMode.offline ? 'offline' : 'online_free',
+      );
+      final apiKey = _apiKeyController.text.trim();
+      if (apiKey.isEmpty) {
+        await _storage.delete(key: _groqKey);
+      } else {
+        await _storage.write(key: _groqKey, value: apiKey);
+      }
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _message = 'Settings saved securely on this device.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _message = 'Could not save settings. Please try again.';
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _apiKeyController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Translation settings')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                const Icon(Icons.translate_rounded,
+                    color: Color(0xFF19C37D), size: 44),
+                const SizedBox(height: 12),
+                const Text('Speech recognition mode',
+                    style:
+                        TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                const Text(
+                  'Choose how AS LIVE TRANSLATOR should recognize speech from a video.',
+                  style: TextStyle(color: Colors.white70, height: 1.5),
+                ),
+                const SizedBox(height: 18),
+                _modeCard(
+                  mode: SpeechMode.onlineFree,
+                  icon: Icons.cloud_outlined,
+                  title: 'Online Free Mode',
+                  description:
+                      'Planned: send captured audio to Groq Whisper for speech-to-text. An internet connection and your own Groq API key are required. Usage is subject to provider limits and terms.',
+                ),
+                const SizedBox(height: 12),
+                _modeCard(
+                  mode: SpeechMode.offline,
+                  icon: Icons.offline_bolt_outlined,
+                  title: 'Offline Mode',
+                  description:
+                      'Planned: download an English speech-recognition model to this device and transcribe without internet. The model download and offline recognition engine are not connected yet.',
+                ),
+                const SizedBox(height: 20),
+                if (_mode == SpeechMode.onlineFree) ...[
+                  const Text('Groq API key',
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _apiKeyController,
+                    obscureText: !_showApiKey,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: InputDecoration(
+                      hintText: 'Paste your Groq API key',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        tooltip: _showApiKey ? 'Hide key' : 'Show key',
+                        onPressed: () =>
+                            setState(() => _showApiKey = !_showApiKey),
+                        icon: Icon(_showApiKey
+                            ? Icons.visibility_off
+                            : Icons.visibility),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'The key is stored in Android secure storage. Never share it in screenshots, chat messages, or GitHub commits.',
+                    style: TextStyle(
+                        color: Colors.white54, fontSize: 12, height: 1.45),
+                  ),
+                ] else ...[
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: const [
+                          Row(children: [
+                            Icon(Icons.download_for_offline_outlined),
+                            SizedBox(width: 8),
+                            Text('Offline model',
+                                style: TextStyle(fontWeight: FontWeight.bold)),
+                          ]),
+                          SizedBox(height: 8),
+                          Text(
+                            'Model download, storage-size display, and offline speech recognition will be added in the next implementation step.',
+                            style: TextStyle(
+                                color: Colors.white70, height: 1.45),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  onPressed: _saving ? null : _saveSettings,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.save_outlined),
+                  label: Text(_saving ? 'Saving...' : 'Save settings'),
+                ),
+                if (_message != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_message!,
+                      style: TextStyle(
+                        color: _message!.startsWith('Settings saved')
+                            ? const Color(0xFF19C37D)
+                            : Colors.orangeAccent,
+                      )),
+                ],
+                const SizedBox(height: 24),
+                const Divider(color: Colors.white12),
+                const SizedBox(height: 12),
+                const Text('Android audio capture',
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                const Text(
+                  'Internal audio capture is a separate Android implementation step. It works only when Android version and the video app allow playback capture; apps using protected audio or DRM may block it. Microphone capture can be offered as a fallback.',
+                  style: TextStyle(color: Colors.white70, height: 1.5),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _modeCard({
+    required SpeechMode mode,
+    required IconData icon,
+    required String title,
+    required String description,
+  }) {
+    final selected = _mode == mode;
+    return Card(
+      color: selected ? const Color(0xFF183B30) : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected ? const Color(0xFF19C37D) : Colors.white12,
         ),
       ),
-      SizedBox(height: 12),
-      Text(
-        'Source language currently defaults to English. The translation service needs internet access and may apply daily usage limits.',
-        style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5)),
-    ]),
-  );
+      child: RadioListTile<SpeechMode>(
+        value: mode,
+        groupValue: _mode,
+        onChanged: (value) {
+          if (value != null) setState(() => _mode = value);
+        },
+        title: Row(children: [
+          Icon(icon, color: const Color(0xFF19C37D)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(title,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ]),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(description,
+              style: const TextStyle(color: Colors.white70, height: 1.4)),
+        ),
+        activeColor: const Color(0xFF19C37D),
+        controlAffinity: ListTileControlAffinity.trailing,
+      ),
+    );
+  }
 }
