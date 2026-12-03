@@ -35,7 +35,10 @@ class SubtitleVideoRenderer {
       '-vf', filter,
       '-c:v', 'mpeg4',
       '-q:v', '3',
-      '-c:a', 'copy',
+      '-map', '0:v:0',
+      '-map', '0:a?',
+      '-c:a', 'aac',
+      '-b:a', '128k',
       '-movflags', '+faststart',
       output.path,
     ];
