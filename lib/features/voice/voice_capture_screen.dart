@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -25,6 +26,8 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
   bool _offlineMode = false;
   final MyMemoryTranslationService _translator = MyMemoryTranslationService();
   StreamSubscription<Uint8List>? _audioSubscription;
+  final Queue<Uint8List> _pendingAudio = Queue<Uint8List>();
+  bool _processingAudio = false;
   bool _running = false;
   bool _busy = false;
   bool _overlayGranted = false;
@@ -69,7 +72,7 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
 
       await _audioSubscription?.cancel();
       _audioSubscription = _capture.audioChunks.listen(
-        (chunk) => _processChunk(chunk),
+        (chunk) => _enqueueAudioChunk(chunk),
         onError: (Object error) {
           if (mounted) setState(() => _status = 'Audio stream error: $error');
         },
@@ -87,6 +90,28 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
       if (mounted) setState(() => _status = 'Could not start: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _enqueueAudioChunk(Uint8List chunk) {
+    if (!mounted || !_running && _audioSubscription == null) return;
+    // Keep the newest few segments if the network/model is slower than playback.
+    if (_pendingAudio.length >= 3) _pendingAudio.removeFirst();
+    _pendingAudio.addLast(chunk);
+    unawaited(_drainAudioQueue());
+  }
+
+  Future<void> _drainAudioQueue() async {
+    if (_processingAudio) return;
+    _processingAudio = true;
+    try {
+      while (mounted && _pendingAudio.isNotEmpty) {
+        final chunk = _pendingAudio.removeFirst();
+        await _processChunk(chunk);
+      }
+    } finally {
+      _processingAudio = false;
+      if (mounted && _pendingAudio.isNotEmpty) unawaited(_drainAudioQueue());
     }
   }
 
@@ -136,6 +161,7 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
       await _capture.stopAudioCapture();
       await _audioSubscription?.cancel();
       _audioSubscription = null;
+      _pendingAudio.clear();
       if (_overlayEnabled) await _capture.hideSubtitleOverlay();
       if (mounted) setState(() {
         _running = false;
@@ -192,7 +218,7 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
                 ]),
                 const SizedBox(height: 8),
                 const Text(
-                  'Select Online Free or Offline in Translation Settings. Online uses Groq Whisper; Offline uses the downloaded English Whisper tiny model. Sinhala translation still requires internet. Android and the source video app must allow playback capture.',
+                  'Audio-only mode: speech is recognized from video sound even when the video has no captions. Open the video in Chrome, start playback, then return here and tap Start. Online uses Groq Whisper; Offline uses the downloaded English-only model. Sinhala translation still needs internet. Android and the source app must allow playback capture.',
                   style: TextStyle(color: Colors.white70, height: 1.45),
                 ),
               ]),
@@ -244,7 +270,7 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
               style: const TextStyle(color: Colors.white60, height: 1.4)),
           const SizedBox(height: 16),
           const Text(
-            'Limitations: Android 10+ is required. DRM/protected apps or apps that disallow playback capture may provide silence. Groq Whisper processes uploaded audio chunks rather than continuous real-time streaming. A network connection and Groq API key are required.',
+            'Chrome support: Chrome video sound can be captured when Android permits playback capture; keep the video playing. Limitations: Android 10+ is required. DRM/protected streams, muted tabs, Bluetooth/device routing, or apps that block capture may provide silence. Translation is processed in short audio segments, so a small delay is normal. Online mode needs internet and a Groq API key; Offline mode recognizes English only and Sinhala translation still needs internet.',
             style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
           ),
         ],
