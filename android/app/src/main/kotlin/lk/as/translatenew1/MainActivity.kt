@@ -29,6 +29,8 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "requestScreenCapturePermission" -> requestScreenCapturePermission(result)
                 "startScreenCapture" -> startScreenCapture(call.arguments as? Map<*, *>, result)
+                "startAudioCapture" -> startAudioCapture(result)
+                "stopAudioCapture" -> stopAudioCapture(result)
                 "stopScreenCapture" -> stopScreenCapture(result)
                 "pauseScreenCapture" -> controlScreenCapture(ScreenCaptureService.ACTION_PAUSE, result)
                 "resumeScreenCapture" -> controlScreenCapture(ScreenCaptureService.ACTION_RESUME, result)
@@ -45,6 +47,8 @@ class MainActivity : FlutterActivity() {
         }
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENTS)
             .setStreamHandler(CaptionEventBridge)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "lk.as.translatenew1/audio")
+            .setStreamHandler(AudioEventBridge)
     }
 
 
@@ -157,6 +161,46 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+
+
+    private fun startAudioCapture(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            result.error("AUDIO_CAPTURE_UNSUPPORTED", "Internal audio capture requires Android 10 or later.", null)
+            return
+        }
+        val consentData = projectionConsentData
+        val resultCode = projectionResultCode
+        if (consentData == null || resultCode != Activity.RESULT_OK) {
+            result.error("CONSENT_REQUIRED", "Request screen-capture permission before starting audio capture.", null)
+            return
+        }
+        try {
+            val serviceIntent = Intent(this, AudioPlaybackCaptureService::class.java).apply {
+                action = AudioPlaybackCaptureService.ACTION_START
+                putExtra(AudioPlaybackCaptureService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(AudioPlaybackCaptureService.EXTRA_RESULT_DATA, consentData)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+            projectionConsentData = null
+            projectionResultCode = null
+            result.success(true)
+        } catch (exception: Exception) {
+            result.error("AUDIO_CAPTURE_START_FAILED", exception.message, null)
+        }
+    }
+
+    private fun stopAudioCapture(result: MethodChannel.Result) {
+        try {
+            val serviceIntent = Intent(this, AudioPlaybackCaptureService::class.java).apply {
+                action = AudioPlaybackCaptureService.ACTION_STOP
+            }
+            startService(serviceIntent)
+            result.success(true)
+        } catch (exception: Exception) {
+            result.error("AUDIO_CAPTURE_STOP_FAILED", exception.message, null)
+        }
+    }
 
     private fun controlScreenCapture(action: String, result: MethodChannel.Result) {
         try {
