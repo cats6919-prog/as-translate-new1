@@ -85,16 +85,20 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
     final current = ++_chunkNumber;
     setState(() => _status = 'Transcribing audio segment $current…');
     try {
-      final text = await _whisper.transcribe(
+      final result = await _whisper.transcribe(
         audioBytes: chunk,
         fileName: 'video-audio-$current.wav',
       );
+      final text = result.text;
       if (!mounted || text.trim().isEmpty) return;
       setState(() {
         _transcript = text;
         _status = 'Translating segment $current into Sinhala…';
       });
-      final translated = await _translator.translateToSinhala(text: text);
+      final translated = await _translator.translateToSinhala(
+        text: text,
+        sourceLanguage: result.language,
+      );
       if (!mounted) return;
       setState(() {
         _translation = translated;
@@ -169,7 +173,7 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
                 ]),
                 const SizedBox(height: 8),
                 const Text(
-                  'Captures short audio segments from other apps only when Android and the video app permit playback capture. Each segment is sent to Groq for transcription, then translated to Sinhala.',
+                  'Captures short audio segments from other apps only when Android and the video app permit playback capture. Whisper detects the spoken language; each segment is transcribed by Groq and translated to Sinhala.',
                   style: TextStyle(color: Colors.white70, height: 1.45),
                 ),
               ]),
