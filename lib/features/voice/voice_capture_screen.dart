@@ -3,9 +3,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../platform/screen_capture_permission.dart';
 import '../../services/speech/groq_whisper_service.dart';
+import '../../services/speech/offline_whisper_service.dart';
 import '../../services/translation/mymemory_translation_service.dart';
 
 class VoiceCaptureScreen extends StatefulWidget {
@@ -18,6 +20,9 @@ class VoiceCaptureScreen extends StatefulWidget {
 class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
   final ScreenCapturePermission _capture = ScreenCapturePermission();
   final GroqWhisperService _whisper = GroqWhisperService();
+  final OfflineWhisperService _offline = OfflineWhisperService();
+  final FlutterSecureStorage _storage = const FlutterSecureStorage();
+  bool _offlineMode = false;
   final MyMemoryTranslationService _translator = MyMemoryTranslationService();
   StreamSubscription<Uint8List>? _audioSubscription;
   bool _running = false;
@@ -46,6 +51,11 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
     if (_running || _busy) return;
     setState(() { _busy = true; _status = 'Checking Android audio permission…'; });
     try {
+      _offlineMode = (await _storage.read(key: 'speech_mode')) == 'offline';
+      if (_offlineMode) {
+        setState(() => _status = 'Loading offline English speech model…');
+        await _offline.loadModel();
+      }
       final permission = await Permission.microphone.request();
       if (!permission.isGranted) {
         throw Exception('Allow microphone/audio permission in Android settings.');
@@ -85,11 +95,19 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
     final current = ++_chunkNumber;
     setState(() => _status = 'Transcribing audio segment $current…');
     try {
-      final result = await _whisper.transcribe(
-        audioBytes: chunk,
-        fileName: 'video-audio-$current.wav',
-      );
-      final text = result.text;
+      final String text;
+      final String? sourceLanguage;
+      if (_offlineMode) {
+        text = await _offline.transcribeWav(chunk);
+        sourceLanguage = 'en';
+      } else {
+        final result = await _whisper.transcribe(
+          audioBytes: chunk,
+          fileName: 'video-audio-$current.wav',
+        );
+        text = result.text;
+        sourceLanguage = result.language;
+      }
       if (!mounted || text.trim().isEmpty) return;
       setState(() {
         _transcript = text;
@@ -97,7 +115,7 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
       });
       final translated = await _translator.translateToSinhala(
         text: text,
-        sourceLanguage: result.language,
+        sourceLanguage: sourceLanguage,
       );
       if (!mounted) return;
       setState(() {
@@ -150,6 +168,7 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
     if (_running) _capture.stopAudioCapture();
     if (_overlayEnabled) _capture.hideSubtitleOverlay();
     _whisper.close();
+    _offline.dispose();
     _translator.close();
     super.dispose();
   }
@@ -168,12 +187,12 @@ class _VoiceCaptureScreenState extends State<VoiceCaptureScreen> {
                 const Row(children: [
                   Icon(Icons.graphic_eq, color: Color(0xFF19C37D)),
                   SizedBox(width: 8),
-                  Text('Online Free – Groq Whisper',
+                  Text('Online / Offline Speech Recognition',
                       style: TextStyle(fontWeight: FontWeight.bold)),
                 ]),
                 const SizedBox(height: 8),
                 const Text(
-                  'Captures short audio segments from other apps only when Android and the video app permit playback capture. Whisper detects the spoken language; each segment is transcribed by Groq and translated to Sinhala.',
+                  'Select Online Free or Offline in Translation Settings. Online uses Groq Whisper; Offline uses the downloaded English Whisper tiny model. Sinhala translation still requires internet. Android and the source video app must allow playback capture.',
                   style: TextStyle(color: Colors.white70, height: 1.45),
                 ),
               ]),
