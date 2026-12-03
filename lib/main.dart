@@ -4,6 +4,8 @@ import 'dart:collection';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'features/voice/voice_capture_screen.dart';
+
 import 'platform/screen_capture_permission.dart';
 import 'services/captions/video_region.dart';
 import 'services/captions/caption_deduplicator.dart';
@@ -127,8 +129,9 @@ class HomeScreen extends StatelessWidget {
               icon: Icons.graphic_eq_rounded,
               title: 'Voice Mode',
               subtitle: 'Listen to video speech and translate it into Sinhala.',
-              comingSoon: true,
-              onTap: () => _showComingSoon(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const VoiceCaptureScreen()),
+              ),
             ),
             const SizedBox(height: 12),
             _ModeCard(
