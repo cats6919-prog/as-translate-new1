@@ -27,7 +27,7 @@ class _VideoSubtitleEditorScreenState extends State<VideoSubtitleEditorScreen> {
 
   Future<void> _pickVideo() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final result = await FilePicker.pickFiles(
         type: FileType.video, allowMultiple: false, withData: false);
       if (result == null || result.files.isEmpty) return;
       final selected = result.files.single;
@@ -44,7 +44,7 @@ class _VideoSubtitleEditorScreenState extends State<VideoSubtitleEditorScreen> {
 
   Future<void> _importSrt() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final result = await FilePicker.pickFiles(
         type: FileType.custom, allowedExtensions: ['srt'], withData: true);
       if (result == null || result.files.isEmpty) return;
       final bytes = result.files.single.bytes;
