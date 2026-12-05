@@ -149,7 +149,7 @@ class MainActivity : FlutterActivity() {
                 putExtra(ScreenCaptureService.EXTRA_REGION_TOP, top)
                 putExtra(ScreenCaptureService.EXTRA_REGION_WIDTH, width)
                 putExtra(ScreenCaptureService.EXTRA_REGION_HEIGHT, height)
-                putExtra(ScreenCaptureService.EXTRA_AUTO_DETECT, call.arguments.let { (it as? Map<*, *>)?.get("autoDetect") as? Boolean } ?: false)
+                putExtra(ScreenCaptureService.EXTRA_AUTO_DETECT, args?.get("autoDetect") as? Boolean ?: false)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
             else startService(serviceIntent)
