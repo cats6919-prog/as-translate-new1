@@ -19,6 +19,8 @@ class ScreenCapturePermission {
       EventChannel('lk.as.translatenew1/captions');
   static const EventChannel _audioEvents =
       EventChannel('lk.as.translatenew1/audio');
+  late final Stream<Map<dynamic, dynamic>> _captionEventStream =
+      _captionEvents.receiveBroadcastStream().where((event) => event is Map).cast<Map<dynamic, dynamic>>().asBroadcastStream();
 
   /// Shows Android's official MediaProjection consent dialog.
   Future<ScreenCapturePermissionResult> request() async {
@@ -34,15 +36,13 @@ class ScreenCapturePermission {
   }
 
   /// Emits OCR text recognized only inside the selected video rectangle.
-  Stream<String> get captions => _captionEvents
-      .receiveBroadcastStream()
-      .map((event) => (event as Map)['text'] as String? ?? '')
+  Stream<String> get captions => _captionEventStream
+      .map((event) => event['text'] as String? ?? '')
       .where((text) => text.trim().isNotEmpty);
 
   /// Emits the automatically detected subtitle crop, if auto-detection succeeds.
-  Stream<VideoRegion> get detectedRegions => _captionEvents
-      .receiveBroadcastStream()
-      .where((event) => event is Map && event['type'] == 'region')
+  Stream<VideoRegion> get detectedRegions => _captionEventStream
+      .where((event) => event['type'] == 'region')
       .map((event) => VideoRegion(
             left: (event['left'] as num).toDouble(),
             top: (event['top'] as num).toDouble(),
