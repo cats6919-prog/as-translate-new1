@@ -216,9 +216,23 @@ class ScreenCaptureService : Service() {
             isRecognizing.set(false)
             return
         }
-        val scanTop = (bitmap.height * 0.30).toInt().coerceIn(0, bitmap.height - 1)
-        val scan = Bitmap.createBitmap(bitmap, 0, scanTop, bitmap.width, bitmap.height - scanTop)
+
+        // The user-selected rectangle is the video frame. OCR is restricted
+        // to its lower portion so app titles, comments and page text outside
+        // the video frame are never considered subtitle candidates.
+        val videoLeft = (regionLeft * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+        val videoTop = (regionTop * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+        val videoRight = ((regionLeft + regionWidth) * bitmap.width).toInt().coerceIn(videoLeft + 1, bitmap.width)
+        val videoBottom = ((regionTop + regionHeight) * bitmap.height).toInt().coerceIn(videoTop + 1, bitmap.height)
+        val videoCrop = Bitmap.createBitmap(bitmap, videoLeft, videoTop,
+            videoRight - videoLeft, videoBottom - videoTop)
         bitmap.recycle()
+
+        val scanTop = (videoCrop.height * 0.35).toInt().coerceIn(0, videoCrop.height - 1)
+        val scan = Bitmap.createBitmap(videoCrop, 0, scanTop,
+            videoCrop.width, videoCrop.height - scanTop)
+        videoCrop.recycle()
+
         val activeRecognizer = recognizer
         if (activeRecognizer == null) {
             scan.recycle()
@@ -231,25 +245,25 @@ class ScreenCaptureService : Service() {
                     .filter { line ->
                         val box = line.boundingBox
                         box != null && line.text.trim().length >= 2 &&
-                            box.centerY() >= scan.height * 0.48
+                            box.centerY() >= scan.height * 0.35
                     }
                 val chosen = candidates.maxByOrNull { it.boundingBox?.bottom ?: -1 }
                 val box = chosen?.boundingBox
                 if (box != null) {
-                    val frameW = scan.width.toDouble()
+                    val frameW = frame.width.toDouble()
                     val frameH = frame.height.toDouble()
-                    val lineTop = scanTop + box.top
-                    val lineBottom = scanTop + box.bottom
-                    val padX = (box.width() * 0.18).toInt().coerceAtLeast((frameW * 0.04).toInt())
-                    val padY = (box.height() * 1.2).toInt().coerceAtLeast((frameH * 0.018).toInt())
-                    val leftPx = (box.left - padX).coerceAtLeast(0)
-                    val rightPx = (box.right + padX).coerceAtMost(scan.width)
-                    val topPx = (lineTop - padY).coerceAtLeast((frameH * 0.30).toInt())
-                    val bottomPx = (lineBottom + padY).coerceAtMost(frame.height.toInt())
+                    val lineTop = videoTop + scanTop + box.top
+                    val lineBottom = videoTop + scanTop + box.bottom
+                    val padX = (box.width() * 0.18).toInt().coerceAtLeast((frameW * 0.015).toInt())
+                    val padY = (box.height() * 1.2).toInt().coerceAtLeast((frameH * 0.008).toInt())
+                    val leftPx = (videoLeft + box.left - padX).coerceAtLeast(videoLeft)
+                    val rightPx = (videoLeft + box.right + padX).coerceAtMost(videoRight)
+                    val topPx = (lineTop - padY).coerceAtLeast(videoTop)
+                    val bottomPx = (lineBottom + padY).coerceAtMost(videoBottom)
                     regionLeft = leftPx / frameW
                     regionTop = topPx / frameH
-                    regionWidth = ((rightPx - leftPx) / frameW).coerceAtLeast(0.1)
-                    regionHeight = ((bottomPx - topPx) / frameH).coerceAtLeast(0.035)
+                    regionWidth = ((rightPx - leftPx) / frameW).coerceAtLeast(0.05)
+                    regionHeight = ((bottomPx - topPx) / frameH).coerceAtLeast(0.025)
                     regionWidth = regionWidth.coerceAtMost(1.0 - regionLeft)
                     regionHeight = regionHeight.coerceAtMost(1.0 - regionTop)
                     autoDetectionFinished = true
