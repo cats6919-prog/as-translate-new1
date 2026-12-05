@@ -44,6 +44,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_REGION_TOP = "region_top"
         const val EXTRA_REGION_WIDTH = "region_width"
         const val EXTRA_REGION_HEIGHT = "region_height"
+        const val EXTRA_AUTO_DETECT = "auto_detect_subtitle_region"
         private const val CHANNEL_ID = "as_translate_screen_capture"
         private const val NOTIFICATION_ID = 4108
         private const val OCR_INTERVAL_MS = 850L
@@ -61,6 +62,8 @@ class ScreenCaptureService : Service() {
     private var regionTop = 0.0
     private var regionWidth = 0.0
     private var regionHeight = 0.0
+    private var autoDetectRegion = false
+    private var autoDetectionFinished = false
     private var isStopping = false
     @Volatile private var isPaused = false
 
@@ -92,6 +95,8 @@ class ScreenCaptureService : Service() {
         regionTop = intent.getDoubleExtra(EXTRA_REGION_TOP, -1.0)
         regionWidth = intent.getDoubleExtra(EXTRA_REGION_WIDTH, -1.0)
         regionHeight = intent.getDoubleExtra(EXTRA_REGION_HEIGHT, -1.0)
+        autoDetectRegion = intent.getBooleanExtra(EXTRA_AUTO_DETECT, false)
+        autoDetectionFinished = !autoDetectRegion
         if (resultCode == 0 || resultData == null || !validRegion()) {
             stopSelf()
             return
@@ -126,7 +131,8 @@ class ScreenCaptureService : Service() {
                         val now = android.os.SystemClock.elapsedRealtime()
                         if (!isPaused && now - lastOcrAt >= OCR_INTERVAL_MS && isRecognizing.compareAndSet(false, true)) {
                             lastOcrAt = now
-                            recognizeSelectedRegion(frame)
+                            if (autoDetectRegion && !autoDetectionFinished) detectSubtitleRegion(frame)
+                            else recognizeSelectedRegion(frame)
                         }
                     } catch (error: Exception) {
                         isRecognizing.set(false)
@@ -153,6 +159,69 @@ class ScreenCaptureService : Service() {
         regionLeft >= 0 && regionTop >= 0 &&
         regionWidth > 0 && regionHeight > 0 &&
         regionLeft + regionWidth <= 1 && regionTop + regionHeight <= 1
+
+
+    /**
+     * Auto mode examines only the lower 70% of the user-approved screen capture.
+     * ML Kit runs locally; frames are never stored or uploaded. The detected
+     * subtitle line is expanded into a practical crop for subsequent OCR.
+     */
+    private fun detectSubtitleRegion(frame: Image) {
+        val bitmap = imageToBitmap(frame)
+        if (bitmap == null) {
+            isRecognizing.set(false)
+            return
+        }
+        val scanTop = (bitmap.height * 0.30).toInt().coerceIn(0, bitmap.height - 1)
+        val scan = Bitmap.createBitmap(bitmap, 0, scanTop, bitmap.width, bitmap.height - scanTop)
+        bitmap.recycle()
+        val activeRecognizer = recognizer
+        if (activeRecognizer == null) {
+            scan.recycle()
+            isRecognizing.set(false)
+            return
+        }
+        activeRecognizer.process(InputImage.fromBitmap(scan, 0))
+            .addOnSuccessListener { result ->
+                val candidates = result.textBlocks.flatMap { it.lines }
+                    .filter { line ->
+                        val box = line.boundingBox
+                        box != null && line.text.trim().length >= 2 &&
+                            box.centerY() >= scan.height * 0.48
+                    }
+                val chosen = candidates.maxByOrNull { it.boundingBox?.bottom ?: -1 }
+                val box = chosen?.boundingBox
+                if (box != null) {
+                    val frameW = scan.width.toDouble()
+                    val frameH = frame.height.toDouble()
+                    val lineTop = scanTop + box.top
+                    val lineBottom = scanTop + box.bottom
+                    val padX = (box.width() * 0.18).toInt().coerceAtLeast((frameW * 0.04).toInt())
+                    val padY = (box.height() * 1.2).toInt().coerceAtLeast((frameH * 0.018).toInt())
+                    val leftPx = (box.left - padX).coerceAtLeast(0)
+                    val rightPx = (box.right + padX).coerceAtMost(scan.width)
+                    val topPx = (lineTop - padY).coerceAtLeast((frameH * 0.30).toInt())
+                    val bottomPx = (lineBottom + padY).coerceAtMost(frame.height.toInt())
+                    regionLeft = leftPx / frameW
+                    regionTop = topPx / frameH
+                    regionWidth = ((rightPx - leftPx) / frameW).coerceAtLeast(0.1)
+                    regionHeight = ((bottomPx - topPx) / frameH).coerceAtLeast(0.035)
+                    regionWidth = regionWidth.coerceAtMost(1.0 - regionLeft)
+                    regionHeight = regionHeight.coerceAtMost(1.0 - regionTop)
+                    autoDetectionFinished = true
+                    CaptionEventBridge.emitRegion(regionLeft, regionTop, regionWidth, regionHeight)
+                    CaptionEventBridge.emit(chosen.text.trim())
+                }
+            }
+            .addOnFailureListener { error ->
+                CaptionEventBridge.emitError(error.message ?: "Automatic subtitle-area detection failed.")
+            }
+            .addOnCompleteListener {
+                scan.recycle()
+                isRecognizing.set(false)
+                if (isStopping) closeRecognizerSafely()
+            }
+    }
 
     private fun recognizeSelectedRegion(frame: Image) {
         val bitmap = imageToBitmap(frame)
@@ -277,8 +346,8 @@ class ScreenCaptureService : Service() {
             Notification.Builder(this, CHANNEL_ID) else {
             @Suppress("DEPRECATION") Notification.Builder(this)
         }
-        return builder.setContentTitle("AS TRANSLATE NEW1")
-            .setContentText("Reading subtitles only inside the selected video area.")
+        return builder.setContentTitle("AS LIVE TRANSLATOR")
+            .setContentText(if (autoDetectRegion && !autoDetectionFinished) "Finding subtitle area automatically." else "Reading subtitles in the selected video area.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true).build()
     }
