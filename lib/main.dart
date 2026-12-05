@@ -194,7 +194,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
   bool _isDisposed = false;
   String _latestTranslation = 'Sinhala translation will appear here.';
   bool _permissionGranted = false, _captureStarted = false, _busy = false, _paused = false;
-  String _status = 'Select the subtitle area, then allow screen capture.';
+  String _status = 'Select the video frame area, then allow screen capture.';
   String _latestCaption = 'Recognized captions will appear here.';
   double _left = 0.15, _top = 0.22, _width = 0.70, _height = 0.12;
   bool _autoSelectRegion = true;
@@ -452,11 +452,11 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
       body: ListView(padding: const EdgeInsets.all(20), children: [
         const Icon(Icons.subtitles_rounded, size: 48, color: Color(0xFF19C37D)),
         const SizedBox(height: 16),
-        const Text('Select the video subtitle area',
+        const Text('Select the video frame area',
           style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         const Text(
-          'Adjust these percentage controls to cover only the subtitle area. Coordinates are relative to the full captured screen. This is a manual selector, not a live preview.',
+          'Adjust these percentage controls to cover only the visible video picture, excluding titles, comments and page text around it. Auto Select then searches only the lower part of this video area for subtitles. Coordinates are relative to the full captured screen.',
           style: TextStyle(color: Colors.white70, height: 1.5)),
         const SizedBox(height: 18),
         Container(
@@ -464,7 +464,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
           decoration: BoxDecoration(color: const Color(0xFF14201D),
             borderRadius: BorderRadius.circular(16)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('VIDEO REGION', style: TextStyle(
+            const Text('VIDEO FRAME AREA', style: TextStyle(
               color: Color(0xFFFFC857), fontWeight: FontWeight.bold, letterSpacing: 1)),
             const SizedBox(height: 8),
             SwitchListTile(
@@ -479,8 +479,8 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
               }),
               title: const Text('Auto Select subtitle area'),
               subtitle: Text(_regionWasAutoDetected
-                  ? 'Subtitle area detected — manual adjustment is available.'
-                  : 'Finds text near the bottom of the video automatically.'),
+                  ? 'Subtitle area found inside the selected video frame.'
+                  : 'Searches for subtitles only inside the selected video frame.'),
             ),
             _regionSlider(label: 'Left edge', value: _left, max: 0.95,
               onChanged: (v) => setState(() {
