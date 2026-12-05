@@ -48,7 +48,6 @@ class _VideoSubtitleEditorScreenState extends State<VideoSubtitleEditorScreen> {
         type: FileType.custom, allowedExtensions: ['srt'], allowMultiple: false);
       if (files.isEmpty) return;
       final bytes = await files.single.readAsBytes();
-      if (bytes == null) throw Exception('Could not read SRT file.');
       final source = utf8.decode(bytes, allowMalformed: true);
       final entries = <_Cue>[];
       final timing = RegExp(r'(\d{2}:\d{2}:\d{2},\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2},\d{3})');
