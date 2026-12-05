@@ -19,7 +19,14 @@ object CaptionEventBridge : EventChannel.StreamHandler {
 
     fun emit(text: String) {
         if (text.isBlank()) return
-        mainHandler.post { sink?.success(mapOf("text" to text)) }
+        mainHandler.post { sink?.success(mapOf("type" to "caption", "text" to text)) }
+    }
+
+    fun emitRegion(left: Double, top: Double, width: Double, height: Double) {
+        mainHandler.post {
+            sink?.success(mapOf("type" to "region", "left" to left, "top" to top,
+                "width" to width, "height" to height))
+        }
     }
 
     fun emitError(message: String) {
