@@ -192,7 +192,6 @@ class ScreenCaptureService : Service() {
             previous?.setOnImageAvailableListener(null, null)
             previous?.close()
             lastOcrAt = 0L
-            CaptionEventBridge.emitStatus("Screen orientation changed. Subtitle capture adjusted.")
         } catch (error: Exception) {
             CaptionEventBridge.emitError(error.message ?: "Unable to adjust capture after screen rotation.")
         }
