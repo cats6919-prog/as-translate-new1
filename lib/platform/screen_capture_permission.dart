@@ -60,6 +60,7 @@ class ScreenCapturePermission {
       'top': region.top,
       'width': region.width,
       'height': region.height,
+      'autoDetect': autoDetect,
     });
   }
 
