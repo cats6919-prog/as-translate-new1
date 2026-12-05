@@ -64,11 +64,28 @@ class ScreenCaptureService : Service() {
     private var regionHeight = 0.0
     private var autoDetectRegion = false
     private var autoDetectionFinished = false
+    private var captureWidth = 0
+    private var captureHeight = 0
+    private var captureDensity = 0
     private var isStopping = false
     @Volatile private var isPaused = false
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() { stopCapture() }
+    }
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != android.view.Display.DEFAULT_DISPLAY || isStopping) return
+            val metrics = getDisplayMetrics()
+            val width = metrics.widthPixels.coerceAtLeast(1)
+            val height = metrics.heightPixels.coerceAtLeast(1)
+            val density = metrics.densityDpi.coerceAtLeast(1)
+            if (width == captureWidth && height == captureHeight && density == captureDensity) return
+            workerHandler?.post { resizeCaptureSurface(width, height, density) }
+        }
     }
 
     override fun onCreate() {
@@ -123,33 +140,61 @@ class ScreenCaptureService : Service() {
 
             workerThread = HandlerThread("AsTranslateFrameReader").also { it.start() }
             workerHandler = Handler(workerThread!!.looper)
-            imageReader = ImageReader.newInstance(frameWidth, frameHeight,
-                android.graphics.PixelFormat.RGBA_8888, 2).also { reader ->
-                reader.setOnImageAvailableListener({ source ->
-                    val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
-                    try {
-                        val now = android.os.SystemClock.elapsedRealtime()
-                        if (!isPaused && now - lastOcrAt >= OCR_INTERVAL_MS && isRecognizing.compareAndSet(false, true)) {
-                            lastOcrAt = now
-                            if (autoDetectRegion && !autoDetectionFinished) detectSubtitleRegion(frame)
-                            else recognizeSelectedRegion(frame)
-                        }
-                    } catch (error: Exception) {
-                        isRecognizing.set(false)
-                        CaptionEventBridge.emitError(error.message ?: "Unable to read captured frame.")
-                    } finally {
-                        frame.close()
-                    }
-                }, workerHandler)
-            }
-
+            captureWidth = frameWidth
+            captureHeight = frameHeight
+            captureDensity = density
+            imageReader = createImageReader(frameWidth, frameHeight)
             virtualDisplay = activeProjection.createVirtualDisplay(
                 "AS_TRANSLATE_NEW1_CAPTURE", frameWidth, frameHeight, density,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 imageReader!!.surface, null, workerHandler)
+            (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
+                .registerDisplayListener(displayListener, Handler(mainLooper))
         } catch (error: Exception) {
             CaptionEventBridge.emitError(error.message ?: "Screen capture could not start.")
             stopCapture()
+        }
+    }
+
+    private fun createImageReader(width: Int, height: Int): ImageReader {
+        return ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 2).also { reader ->
+            reader.setOnImageAvailableListener({ source ->
+                val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                try {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (!isPaused && now - lastOcrAt >= OCR_INTERVAL_MS && isRecognizing.compareAndSet(false, true)) {
+                        lastOcrAt = now
+                        if (autoDetectRegion && !autoDetectionFinished) detectSubtitleRegion(frame)
+                        else recognizeSelectedRegion(frame)
+                    }
+                } catch (error: Exception) {
+                    isRecognizing.set(false)
+                    CaptionEventBridge.emitError(error.message ?: "Unable to read captured frame.")
+                } finally {
+                    frame.close()
+                }
+            }, workerHandler)
+        }
+    }
+
+    private fun resizeCaptureSurface(width: Int, height: Int, density: Int) {
+        if (isStopping || virtualDisplay == null || projection == null) return
+        if (width == captureWidth && height == captureHeight && density == captureDensity) return
+        try {
+            val replacement = createImageReader(width, height)
+            val previous = imageReader
+            virtualDisplay?.resize(width, height, density)
+            virtualDisplay?.setSurface(replacement.surface)
+            imageReader = replacement
+            captureWidth = width
+            captureHeight = height
+            captureDensity = density
+            previous?.setOnImageAvailableListener(null, null)
+            previous?.close()
+            lastOcrAt = 0L
+            CaptionEventBridge.emitStatus("Screen orientation changed. Subtitle capture adjusted.")
+        } catch (error: Exception) {
+            CaptionEventBridge.emitError(error.message ?: "Unable to adjust capture after screen rotation.")
         }
     }
 
@@ -313,6 +358,8 @@ class ScreenCaptureService : Service() {
             imageReader?.setOnImageAvailableListener(null, null)
             imageReader?.close()
             imageReader = null
+            (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
+                .unregisterDisplayListener(displayListener)
             projection?.unregisterCallback(projectionCallback)
             projection?.stop()
             projection = null
@@ -358,6 +405,8 @@ class ScreenCaptureService : Service() {
             try {
                 virtualDisplay?.release()
                 imageReader?.close()
+                (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
+                    .unregisterDisplayListener(displayListener)
                 projection?.unregisterCallback(projectionCallback)
                 projection?.stop()
             } catch (_: Exception) { }
