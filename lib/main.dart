@@ -184,6 +184,7 @@ class CaptureSetupScreen extends StatefulWidget {
 class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBindingObserver {
   final ScreenCapturePermission _capture = ScreenCapturePermission();
   StreamSubscription<String>? _captionSubscription;
+  StreamSubscription<VideoRegion>? _detectedRegionSubscription;
   final MyMemoryTranslationService _translator = MyMemoryTranslationService();
   final CaptionDeduplicator _deduplicator = CaptionDeduplicator();
   bool _translationBusy = false;
@@ -196,6 +197,8 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
   String _status = 'Select the subtitle area, then allow screen capture.';
   String _latestCaption = 'Recognized captions will appear here.';
   double _left = 0.15, _top = 0.22, _width = 0.70, _height = 0.12;
+  bool _autoSelectRegion = true;
+  bool _regionWasAutoDetected = false;
 
   @override
   void initState() {
@@ -323,18 +326,33 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
     });
     try {
       await _captionSubscription?.cancel();
+      await _detectedRegionSubscription?.cancel();
       _deduplicator.reset();
       _captionSubscription = _capture.captions.listen((caption) {
         _handleCaption(caption);
       }, onError: (Object error) {
         if (mounted) setState(() => _status = 'Caption stream error: $error');
       });
-      await _capture.start(region: _region);
+      _detectedRegionSubscription = _capture.detectedRegions.listen((detected) {
+        if (!mounted || !_autoSelectRegion) return;
+        setState(() {
+          _left = detected.left;
+          _top = detected.top;
+          _width = detected.width;
+          _height = detected.height;
+          _regionWasAutoDetected = true;
+          _status = 'Subtitle area found automatically. You can fine-tune it below.';
+        });
+      });
+      _regionWasAutoDetected = false;
+      await _capture.start(region: _region, autoDetect: _autoSelectRegion);
       if (!mounted) return;
       setState(() {
         _captureStarted = true;
         _permissionGranted = false;
-        _status = 'Capture is active. OCR reads only the selected rectangle.';
+        _status = _autoSelectRegion
+            ? 'Searching the lower video area for subtitles…'
+            : 'Capture is active. OCR reads only the selected rectangle.';
       });
     } on PlatformException catch (e) {
       await _captionSubscription?.cancel();
@@ -418,6 +436,7 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
     WidgetsBinding.instance.removeObserver(this);
     _pendingCaptions.clear();
     if (_captionSubscription != null) unawaited(_captionSubscription!.cancel());
+    if (_detectedRegionSubscription != null) unawaited(_detectedRegionSubscription!.cancel());
     if (_captureStarted) unawaited(_capture.stop().catchError((_) {}));
     unawaited(_capture.hideSubtitleOverlay().catchError((_) {}));
     _translator.close();
@@ -448,6 +467,21 @@ class _CaptureSetupScreenState extends State<CaptureSetupScreen> with WidgetsBin
             const Text('VIDEO REGION', style: TextStyle(
               color: Color(0xFFFFC857), fontWeight: FontWeight.bold, letterSpacing: 1)),
             const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _autoSelectRegion,
+              onChanged: _captureStarted || _busy ? null : (value) => setState(() {
+                _autoSelectRegion = value;
+                _regionWasAutoDetected = false;
+                _status = value
+                    ? 'Automatic subtitle-area detection is enabled.'
+                    : 'Manual subtitle-area selection is enabled.';
+              }),
+              title: const Text('Auto Select subtitle area'),
+              subtitle: Text(_regionWasAutoDetected
+                  ? 'Subtitle area detected — manual adjustment is available.'
+                  : 'Finds text near the bottom of the video automatically.'),
+            ),
             _regionSlider(label: 'Left edge', value: _left, max: 0.95,
               onChanged: (v) => setState(() {
                 _left = v; _width = _width.clamp(0.05, 1 - v).toDouble();
