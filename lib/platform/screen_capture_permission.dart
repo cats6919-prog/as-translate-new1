@@ -39,8 +39,19 @@ class ScreenCapturePermission {
       .map((event) => (event as Map)['text'] as String? ?? '')
       .where((text) => text.trim().isNotEmpty);
 
+  /// Emits the automatically detected subtitle crop, if auto-detection succeeds.
+  Stream<VideoRegion> get detectedRegions => _captionEvents
+      .receiveBroadcastStream()
+      .where((event) => event is Map && event['type'] == 'region')
+      .map((event) => VideoRegion(
+            left: (event['left'] as num).toDouble(),
+            top: (event['top'] as num).toDouble(),
+            width: (event['width'] as num).toDouble(),
+            height: (event['height'] as num).toDouble(),
+          ));
+
   /// Starts capture after explicit consent and a valid user-selected region.
-  Future<void> start({required VideoRegion region}) async {
+  Future<void> start({required VideoRegion region, bool autoDetect = false}) async {
     if (!region.isValid) {
       throw ArgumentError.value(region, 'region', 'Invalid video rectangle');
     }
